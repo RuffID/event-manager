@@ -9,19 +9,20 @@ namespace EventManager.Events.Api.IntegrationTests.Migrations;
 public class MigrationTests(PostgresFixture database)
 {
     [Fact]
-    public async Task InitialMigrationCreatesOnlyOwnedTableAndCanBeAppliedAgain()
+    public async Task MigrationsCreateOnlyOwnedTablesAndCanBeAppliedAgain()
     {
         await database.ResetAsync();
         await using EventsDbContext context = database.CreateContext();
         CancellationToken token = TestContext.Current.CancellationToken;
         await context.Database.MigrateAsync(token);
 
-        string applied = Assert.Single(await context.Database.GetAppliedMigrationsAsync(token));
-        Assert.EndsWith("_CreateEvents", applied);
+        Assert.Collection(await context.Database.GetAppliedMigrationsAsync(token),
+            migration => Assert.EndsWith("_CreateEvents", migration),
+            migration => Assert.EndsWith("_AddProcessedBookingConfirmations", migration));
         Assert.False(context.Database.HasPendingModelChanges());
         List<string> tables = await context.Database.SqlQuery<string>(
             $"""SELECT tablename AS "Value" FROM pg_tables WHERE schemaname = current_schema() AND tablename <> '__EFMigrationsHistory'""")
             .ToListAsync(token);
-        Assert.Equal("events", Assert.Single(tables));
+        Assert.Equal(["events", "processed_booking_confirmations"], tables.Order());
     }
 }

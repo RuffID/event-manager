@@ -59,6 +59,17 @@ namespace EventManager.Events.Infrastructure.DataAccess.Migrations
 
                     b.ToTable("events", (string)null);
                 });
+
+            modelBuilder.Entity("EventManager.Events.Infrastructure.DataAccess.Entities.ProcessedBookingConfirmation", b =>
+                {
+                    b.Property<Guid>("BookingId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("booking_id");
+
+                    b.HasKey("BookingId");
+
+                    b.ToTable("processed_booking_confirmations", (string)null);
+                });
 #pragma warning restore 612, 618
         }
     }

@@ -12,6 +12,7 @@ namespace EventManager.Events.Application.Extensions
         public static IServiceCollection AddApplication(this IServiceCollection services)
         {
             services.AddScoped<IEventService, EventService>();
+            services.AddScoped<BookingConfirmedHandler>();
 
             return services;
         }
