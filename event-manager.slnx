@@ -1,9 +1,27 @@
 <Solution>
-  <Project Path="EventManager.Api/EventManager.Api.csproj" />
-  <Project Path="EventManager.Domain/EventManager.Domain.csproj" />
-  <Project Path="EventManager.Application/EventManager.Application.csproj" />
-  <Project Path="EventManager.Infrastructure/EventManager.Infrastructure.csproj" />
-  <Project Path="EventManager.Api.Tests/EventManager.Api.Tests.csproj" />
-  <Project Path="EventManager.Application.Tests/EventManager.Application.Tests.csproj" />
-  <Project Path="EventManager.Api.IntegrationTests/EventManager.Api.IntegrationTests.csproj" />
+  <Project Path="EventManager.Contracts/EventManager.Contracts.csproj" />
+  <Folder Name="/Users/">
+    <Project Path="Services/Users/EventManager.Users.Api.IntegrationTests/EventManager.Users.Api.IntegrationTests.csproj" />
+    <Project Path="Services/Users/EventManager.Users.Api/EventManager.Users.Api.csproj" />
+    <Project Path="Services/Users/EventManager.Users.Application/EventManager.Users.Application.csproj" />
+    <Project Path="Services/Users/EventManager.Users.Domain/EventManager.Users.Domain.csproj" />
+    <Project Path="Services/Users/EventManager.Users.Infrastructure/EventManager.Users.Infrastructure.csproj" />
+    <Project Path="Services/Users/EventManager.Users.Tests/EventManager.Users.Tests.csproj" />
+  </Folder>
+  <Folder Name="/Events/">
+    <Project Path="Services/Events/EventManager.Events.Api.IntegrationTests/EventManager.Events.Api.IntegrationTests.csproj" />
+    <Project Path="Services/Events/EventManager.Events.Api/EventManager.Events.Api.csproj" />
+    <Project Path="Services/Events/EventManager.Events.Application/EventManager.Events.Application.csproj" />
+    <Project Path="Services/Events/EventManager.Events.Domain/EventManager.Events.Domain.csproj" />
+    <Project Path="Services/Events/EventManager.Events.Infrastructure/EventManager.Events.Infrastructure.csproj" />
+    <Project Path="Services/Events/EventManager.Events.Tests/EventManager.Events.Tests.csproj" />
+  </Folder>
+  <Folder Name="/Bookings/">
+    <Project Path="Services/Bookings/EventManager.Bookings.Api.IntegrationTests/EventManager.Bookings.Api.IntegrationTests.csproj" />
+    <Project Path="Services/Bookings/EventManager.Bookings.Api/EventManager.Bookings.Api.csproj" />
+    <Project Path="Services/Bookings/EventManager.Bookings.Application/EventManager.Bookings.Application.csproj" />
+    <Project Path="Services/Bookings/EventManager.Bookings.Domain/EventManager.Bookings.Domain.csproj" />
+    <Project Path="Services/Bookings/EventManager.Bookings.Infrastructure/EventManager.Bookings.Infrastructure.csproj" />
+    <Project Path="Services/Bookings/EventManager.Bookings.Tests/EventManager.Bookings.Tests.csproj" />
+  </Folder>
 </Solution>
