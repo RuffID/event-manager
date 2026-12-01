@@ -5,12 +5,15 @@ using EventManager.Users.Application.Models.Dtos;
 using EventManager.Users.Application.Services;
 using EventManager.Users.Domain.Entities;
 using EventManager.Users.Domain.Enums;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Xunit;
+using BookingsAuthentication = EventManager.Bookings.Api.Extensions.AuthenticationServiceCollectionExtensions;
+using EventsAuthentication = EventManager.Events.Api.Extensions.AuthenticationServiceCollectionExtensions;
 
 namespace EventManager.Users.Api.Tests.Controllers;
 
@@ -52,6 +55,30 @@ public class AuthFlowTests
         Assert.Equal(role.ToString(), token.GetClaim("role").Value);
         Assert.DoesNotContain(token.Claims, claim => claim.Value == stored.PasswordHash);
         Assert.DoesNotContain(token.Claims, claim => claim.Value == input.Password);
+
+        ServiceCollection events = new ServiceCollection();
+        EventsAuthentication.AddJwtAuthentication(events, database.JwtConfiguration);
+        await AssertAcceptsLoginToken(events, response.Token, stored);
+
+        ServiceCollection bookings = new ServiceCollection();
+        BookingsAuthentication.AddJwtAuthentication(bookings, database.JwtConfiguration);
+        await AssertAcceptsLoginToken(bookings, response.Token, stored);
+    }
+
+    private static async Task AssertAcceptsLoginToken(IServiceCollection services, string token, User user)
+    {
+        services.AddLogging();
+        using ServiceProvider provider = services.BuildServiceProvider();
+        using IServiceScope request = provider.CreateScope();
+        DefaultHttpContext context = new DefaultHttpContext { RequestServices = request.ServiceProvider };
+        context.Request.Headers.Authorization = $"Bearer {token}";
+
+        AuthenticateResult result = await context.AuthenticateAsync();
+
+        Assert.True(result.Succeeded, result.Failure?.Message);
+        Assert.Equal(user.Id.ToString("D"), result.Principal.FindFirst("sub")?.Value);
+        Assert.True(result.Principal.IsInRole(user.Role.ToString()));
+        Assert.Equal(user.Role == UserRole.Admin, result.Principal.IsInRole("Admin"));
     }
 
     [Fact]

@@ -1,12 +1,8 @@
 using EventManager.Users.Infrastructure.DataAccess;
-using EventManager.Users.Domain.Entities;
-using EventManager.Users.Application.Services;
 using EventManager.Users.Application.Extensions;
 using EventManager.Users.Infrastructure.Extensions;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Configuration;
 
 namespace EventManager.Users.Api.Tests.Services
@@ -24,7 +20,7 @@ namespace EventManager.Users.Api.Tests.Services
                 options.UseInMemoryDatabase(databaseName);
             });
             services.AddLogging();
-            services.AddSecurityComponents(new ConfigurationBuilder()
+            JwtConfiguration = new ConfigurationBuilder()
                 .AddInMemoryCollection(new Dictionary<string, string?>
                 {
                     ["Jwt:Issuer"] = "test-issuer",
@@ -32,7 +28,8 @@ namespace EventManager.Users.Api.Tests.Services
                     ["Jwt:SigningKeyBase64"] = Convert.ToBase64String(new byte[32]),
                     ["Jwt:LifetimeMinutes"] = "15"
                 })
-                .Build());
+                .Build();
+            services.AddSecurityComponents(JwtConfiguration);
             services.AddRepositories();
             services.AddApplication();
 
@@ -45,6 +42,8 @@ namespace EventManager.Users.Api.Tests.Services
         }
 
         public ServiceProvider ServiceProvider { get; }
+
+        public IConfiguration JwtConfiguration { get; }
 
         public UsersDbContext Context => _scope.ServiceProvider.GetRequiredService<UsersDbContext>();
 

@@ -28,6 +28,8 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\..\Events\EventManager.Events.Api\EventManager.Events.Api.csproj" />
+    <ProjectReference Include="..\..\Bookings\EventManager.Bookings.Api\EventManager.Bookings.Api.csproj" />
     <ProjectReference Include="..\EventManager.Users.Domain\EventManager.Users.Domain.csproj" />
     <ProjectReference Include="..\EventManager.Users.Application\EventManager.Users.Application.csproj" />
     <ProjectReference Include="..\EventManager.Users.Infrastructure\EventManager.Users.Infrastructure.csproj" />

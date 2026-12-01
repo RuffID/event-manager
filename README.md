@@ -14,7 +14,7 @@
 
 Из корня репозитория выполните `dotnet build event-manager.slnx`. Для запуска нужны PostgreSQL и настройки из `appsettings.json` соответствующего API. Строки подключения можно переопределить через `ConnectionStrings__UsersConnection`, `ConnectionStrings__EventsConnection` и `ConnectionStrings__BookingsConnection`.
 
-Перед запуском задайте `Jwt__SigningKeyBase64` или пользовательский секрет `Jwt:SigningKeyBase64` в проекте запускаемого API. Значение — случайный ключ длиной не менее 32 байт в Base64.
+Перед запуском задайте один и тот же случайный ключ длиной не менее 32 байт в Base64 для всех трёх API через переменную окружения `Jwt__SigningKeyBase64` или пользовательский секрет `Jwt:SigningKeyBase64` каждого проекта. Значения `Jwt:Issuer` и `Jwt:Audience` также должны совпадать. Токен выдаёт Users по `POST /auth/login`. В Swagger каждого сервиса вставьте его в поле **Authorize** без префикса `Bearer`.
 
 В отдельных терминалах выполните:
 
