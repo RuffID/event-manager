@@ -8,7 +8,7 @@
 | Events | CRUD мероприятий, поиск, страницы и учёт свободных мест | `event_manager_events` | 5240 |
 | Bookings | Создание, просмотр, отмена и фоновое подтверждение броней | `event_manager_bookings` | 5241 |
 
-В `Services` у каждого сервиса есть проекты Domain, Application, Infrastructure и Api (Presentation). Миграции находятся в `Infrastructure/DataAccess/Migrations`. Библиотека `EventManager.Contracts` подготовлена для общего контракта следующего этапа.
+В `Services` у каждого сервиса есть проекты Domain, Application, Infrastructure и Api (Presentation). Миграции находятся в `Infrastructure/DataAccess/Migrations`. В `EventManager.Contracts` находятся общий контракт `BookingConfirmed` и имя топика Kafka.
 
 ## Запуск
 
@@ -30,4 +30,4 @@ dotnet run --project Services/Bookings/EventManager.Bookings.Api
 
 Запрос `POST /events/{id}/book` принимает сервис Bookings. Он сохраняет идентификаторы мероприятия и пользователя из запроса и JWT соответственно. У пользователя может быть до 10 активных броней. Владелец и администратор могут получить или отменить бронь по пути `/bookings/{id}`.
 
-На этапе 2 сервисы работают независимо. Проверка мероприятия и остатка при создании брони недоступна. После фонового подтверждения остаток в Events пока сохраняет прежнее значение. Обмен через Kafka добавляется на следующих этапах.
+Фоновый обработчик Bookings сохраняет подтверждение брони и публикует `BookingConfirmed` в топик `booking-confirmed`. Для отправки нужен брокер Kafka. По умолчанию Bookings использует `localhost:9092`, другой адрес можно задать через `Kafka__BootstrapServers`. 

@@ -1,6 +1,8 @@
+using EventManager.Bookings.Application.Abstractions.Messaging;
 using EventManager.Bookings.Infrastructure.DataAccess;
 using EventManager.Bookings.Application.Abstractions.Persistence;
 using EventManager.Bookings.Infrastructure.DataAccess.Repositories;
+using EventManager.Bookings.Infrastructure.Messaging;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -10,7 +12,7 @@ namespace EventManager.Bookings.Infrastructure.Extensions
     /// <summary>Подключает хранение данных и реализации прикладных портов.</summary>
     public static class InfrastructureServiceCollectionExtensions
     {
-        /// <summary>Регистрирует PostgreSQL и единицу работы в текущем scope.</summary>
+        /// <summary>Подключает PostgreSQL, единицу работы и издатель подтверждений в Kafka.</summary>
         /// <param name="services">Коллекция сервисов приложения.</param>
         /// <param name="configuration">Внешняя конфигурация подключения.</param>
         /// <returns>Коллекция сервисов с инфраструктурными регистрациями.</returns>
@@ -25,6 +27,12 @@ namespace EventManager.Bookings.Infrastructure.Extensions
             }
 
             services.AddDbContext<BookingsDbContext>(options => options.UseNpgsql(connectionString));
+            services.AddOptions<KafkaOptions>()
+                .Bind(configuration.GetRequiredSection(KafkaOptions.SECTION_NAME))
+                .Validate(options => !string.IsNullOrWhiteSpace(options.BootstrapServers),
+                    "Kafka:BootstrapServers is required.")
+                .ValidateOnStart();
+            services.AddSingleton<IBookingConfirmedPublisher, KafkaBookingConfirmedPublisher>();
 
             return services.AddRepositories();
         }

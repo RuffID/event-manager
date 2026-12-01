@@ -1,6 +1,7 @@
 using EventManager.Bookings.Application.Services;
 using EventManager.Bookings.Domain.Entities;
 using EventManager.Bookings.Domain.Enums;
+using EventManager.Contracts;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
@@ -8,6 +9,8 @@ namespace EventManager.Bookings.Application.Tests.Services;
 
 public class BookingProcessingPortTests
 {
+    private readonly RecordingBookingConfirmedPublisher _publisher = new();
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -56,7 +59,7 @@ public class BookingProcessingPortTests
     }
 
     [Fact]
-    public async Task ProcessBooking_SavesExpectedTransitionWithCallerToken()
+    public async Task ProcessBooking_SavesAndPublishesConfirmedBookingWithCallerToken()
     {
         // Arrange
         Guid eventId = Guid.NewGuid();
@@ -75,6 +78,8 @@ public class BookingProcessingPortTests
         Assert.NotNull(booking.ProcessedAt);
         Assert.Equal(("update", booking.Id, cancellation.Token), Assert.Single(bookings.Calls));
         Assert.Equal(cancellation.Token, Assert.Single(work.SavedTokens));
+        BookingConfirmed confirmation = new(booking.Id, eventId, booking.UserId, 1, booking.ProcessedAt.Value);
+        Assert.Equal((confirmation, cancellation.Token), Assert.Single(_publisher.Published));
     }
 
     [Theory]
@@ -125,6 +130,7 @@ public class BookingProcessingPortTests
 
         Assert.Empty(work.SavedTokens);
         Assert.Equal(booking.Id, Assert.Single(bookings.Calls).Id);
+        Assert.Empty(_publisher.Published);
     }
 
     [Fact]
@@ -157,6 +163,7 @@ public class BookingProcessingPortTests
         Assert.Equal(processedAt, booking.ProcessedAt);
         Assert.Single(work.SavedTokens);
         Assert.Equal(2, bookings.Calls.Count);
+        Assert.Empty(_publisher.Published);
     }
 
     [Theory]
@@ -186,12 +193,13 @@ public class BookingProcessingPortTests
         // Assert
         Assert.Same(failure, await Assert.ThrowsAsync<InvalidOperationException>(action));
         Assert.Single(work.SavedTokens);
+        Assert.Empty(_publisher.Published);
     }
 
-    private static BookingProcessing CreateProcessing(RecordingBookingRepository bookings,
+    private BookingProcessing CreateProcessing(RecordingBookingRepository bookings,
         RecordingUnitOfWork work)
     {
-        return new BookingProcessing(bookings, work, NullLogger<BookingProcessing>.Instance);
+        return new BookingProcessing(bookings, work, _publisher, NullLogger<BookingProcessing>.Instance);
     }
 
 }

@@ -1,5 +1,6 @@
+using EventManager.Bookings.Application.Abstractions.Messaging;
+using EventManager.Bookings.Application.Tests.Services;
 using EventManager.Bookings.Infrastructure.DataAccess;
-using EventManager.Bookings.Domain.Entities;
 using EventManager.Bookings.Application.Services;
 using EventManager.Bookings.Api.BackgroundServices;
 using EventManager.Bookings.Api.Extensions;
@@ -31,6 +32,7 @@ namespace EventManager.Bookings.Api.Tests.Services
             });
             services.AddLogging();
             services.AddRepositories();
+            services.AddSingleton<IBookingConfirmedPublisher, RecordingBookingConfirmedPublisher>();
             services.AddApplication();
             services.AddBookingProcessingHosting();
 

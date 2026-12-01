@@ -51,7 +51,8 @@ public class BookingCancellationTests
 
         // Act
         ServiceResult repeated = await service.CancelBookingAsync(booking.Id, actorId, isAdmin, token);
-        BookingProcessing processing = new BookingProcessing(bookings, work, NullLogger<BookingProcessing>.Instance);
+        RecordingBookingConfirmedPublisher publisher = new();
+        BookingProcessing processing = new BookingProcessing(bookings, work, publisher, NullLogger<BookingProcessing>.Instance);
         await processing.ProcessBookingAsync(booking.Id, token);
         await processing.RejectBookingAfterFailureAsync(booking.Id);
 
@@ -60,6 +61,7 @@ public class BookingCancellationTests
         Assert.Equal(ServiceErrorType.Conflict, Assert.IsType<ServiceError>(repeated.Error).Type);
         Assert.Equal(BookingStatus.Cancelled, booking.Status);
         Assert.Single(work.SavedTokens);
+        Assert.Empty(publisher.Published);
     }
 
     [Theory]
