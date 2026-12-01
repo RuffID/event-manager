@@ -14,6 +14,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\..\..\EventManager.Contracts\EventManager.Contracts.csproj" />
     <ProjectReference Include="..\EventManager.Bookings.Domain\EventManager.Bookings.Domain.csproj" />
   </ItemGroup>
 
