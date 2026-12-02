@@ -12,13 +12,13 @@
 
 ## Запуск
 
-Для запуска в Docker создайте `.env` в корне репозитория. Задайте `JWT_SIGNING_KEY_BASE64` (не менее 32 случайных байт в Base64) и `EVENT_MANAGER_DB_PASSWORD` (случайный пароль в Base64). Сохраните файл для следующих запусков.
+Запустите Docker с поддержкой Compose и создайте `.env` в корне репозитория. Задайте `JWT_SIGNING_KEY_BASE64` (не менее 32 случайных байт в Base64) и `EVENT_MANAGER_DB_PASSWORD` (случайный пароль в Base64). Сохраните файл для следующих запусков.
 
 Выполните `docker compose up` из корня репозитория. Compose поднимет ZooKeeper, Kafka, три базы PostgreSQL и три API. Swagger доступен по адресу `http://localhost:<порт>/swagger` на портах из таблицы. Для остановки с сохранением данных выполните `docker compose down`.
 
 ### Запуск без Docker
 
-Из корня репозитория выполните `dotnet build event-manager.slnx`. Для запуска нужны PostgreSQL, Kafka и настройки из `appsettings.json` соответствующего API. Строки подключения можно переопределить через `ConnectionStrings__UsersConnection`, `ConnectionStrings__EventsConnection` и `ConnectionStrings__BookingsConnection`.
+Из корня репозитория выполните `dotnet build event-manager.slnx`. Для запуска нужны PostgreSQL, Kafka и настройки из `appsettings.json` соответствующего API. Строки подключения можно переопределить через `ConnectionStrings__UsersConnection`, `ConnectionStrings__EventsConnection` и `ConnectionStrings__BookingsConnection`. Events и Bookings по умолчанию подключаются к Kafka по `localhost:9092`. Другой адрес можно задать обоим сервисам через `Kafka__BootstrapServers`.
 
 Перед запуском задайте один и тот же случайный ключ длиной не менее 32 байт в Base64 для всех трёх API через переменную окружения `Jwt__SigningKeyBase64` или пользовательский секрет `Jwt:SigningKeyBase64` каждого проекта. Значения `Jwt:Issuer` и `Jwt:Audience` также должны совпадать. Токен выдаёт Users по `POST /auth/login`. В Swagger каждого сервиса вставьте его в поле **Authorize** без префикса `Bearer`.
 
@@ -36,4 +36,4 @@ dotnet run --project Services/Bookings/EventManager.Bookings.Api
 
 Запрос `POST /events/{id}/book` принимает сервис Bookings. Он сохраняет идентификаторы мероприятия и пользователя из запроса и JWT соответственно. У пользователя может быть до 10 активных броней. Владелец и администратор могут получить или отменить бронь по пути `/bookings/{id}`.
 
-Фоновый обработчик Bookings сохраняет подтверждение брони и публикует `BookingConfirmed` в топик `booking-confirmed`. Для отправки нужен брокер Kafka. По умолчанию Bookings использует `localhost:9092`, другой адрес можно задать через `Kafka__BootstrapServers`. 
+Фоновый обработчик Bookings переводит бронь из `Pending` в `Confirmed`, сохраняет этот статус в своей базе и затем публикует `BookingConfirmed` в топик Kafka `booking-confirmed` с идентификатором мероприятия в качестве ключа. Events подписан на топик и уменьшает остаток в своей базе, если мероприятие существует и мест хватает. Повторное сообщение по той же брони не списывает места снова. Для обновления остатка сервисы обмениваются сообщением через Kafka без прямого HTTP-вызова.
