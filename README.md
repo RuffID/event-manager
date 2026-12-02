@@ -12,7 +12,13 @@
 
 ## Запуск
 
-Из корня репозитория выполните `dotnet build event-manager.slnx`. Для запуска нужны PostgreSQL и настройки из `appsettings.json` соответствующего API. Строки подключения можно переопределить через `ConnectionStrings__UsersConnection`, `ConnectionStrings__EventsConnection` и `ConnectionStrings__BookingsConnection`.
+Для запуска в Docker создайте `.env` в корне репозитория. Задайте `JWT_SIGNING_KEY_BASE64` (не менее 32 случайных байт в Base64) и `EVENT_MANAGER_DB_PASSWORD` (случайный пароль в Base64). Сохраните файл для следующих запусков.
+
+Выполните `docker compose up` из корня репозитория. Compose поднимет ZooKeeper, Kafka, три базы PostgreSQL и три API. Swagger доступен по адресу `http://localhost:<порт>/swagger` на портах из таблицы. Для остановки с сохранением данных выполните `docker compose down`.
+
+### Запуск без Docker
+
+Из корня репозитория выполните `dotnet build event-manager.slnx`. Для запуска нужны PostgreSQL, Kafka и настройки из `appsettings.json` соответствующего API. Строки подключения можно переопределить через `ConnectionStrings__UsersConnection`, `ConnectionStrings__EventsConnection` и `ConnectionStrings__BookingsConnection`.
 
 Перед запуском задайте один и тот же случайный ключ длиной не менее 32 байт в Base64 для всех трёх API через переменную окружения `Jwt__SigningKeyBase64` или пользовательский секрет `Jwt:SigningKeyBase64` каждого проекта. Значения `Jwt:Issuer` и `Jwt:Audience` также должны совпадать. Токен выдаёт Users по `POST /auth/login`. В Swagger каждого сервиса вставьте его в поле **Authorize** без префикса `Bearer`.
 

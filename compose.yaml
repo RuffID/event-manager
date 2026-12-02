@@ -1,0 +1,139 @@
+x-api-environment: &api-environment
+  ASPNETCORE_HTTP_PORTS: "8080"
+  Jwt__Issuer: event-manager
+  Jwt__Audience: event-manager-api
+  Jwt__SigningKeyBase64: ${JWT_SIGNING_KEY_BASE64:?Set JWT_SIGNING_KEY_BASE64 in .env}
+
+services:
+  zookeeper:
+    image: confluentinc/cp-zookeeper:7.6.1
+    environment:
+      ZOOKEEPER_CLIENT_PORT: 2181
+      ZOOKEEPER_TICK_TIME: 2000
+    volumes:
+      - zookeeper-data:/var/lib/zookeeper/data
+      - zookeeper-log:/var/lib/zookeeper/log
+    healthcheck:
+      test: ["CMD", "bash", "-c", "echo > /dev/tcp/127.0.0.1/2181"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  kafka:
+    image: confluentinc/cp-kafka:7.6.1
+    depends_on:
+      zookeeper:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:9092:9092"
+    environment:
+      KAFKA_BROKER_ID: 1
+      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INTERNAL:PLAINTEXT,EXTERNAL:PLAINTEXT
+      KAFKA_LISTENERS: INTERNAL://0.0.0.0:29092,EXTERNAL://0.0.0.0:9092
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka:29092,EXTERNAL://localhost:9092
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+    volumes:
+      - kafka-data:/var/lib/kafka/data
+    healthcheck:
+      test: ["CMD", "kafka-topics", "--bootstrap-server", "kafka:29092", "--list"]
+      interval: 10s
+      timeout: 10s
+      retries: 15
+
+  users-db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: event_manager_users
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${EVENT_MANAGER_DB_PASSWORD:?Set EVENT_MANAGER_DB_PASSWORD in .env}
+    volumes:
+      - users-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "event_manager_users"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  events-db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: event_manager_events
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${EVENT_MANAGER_DB_PASSWORD:?Set EVENT_MANAGER_DB_PASSWORD in .env}
+    volumes:
+      - events-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "event_manager_events"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  bookings-db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: event_manager_bookings
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${EVENT_MANAGER_DB_PASSWORD:?Set EVENT_MANAGER_DB_PASSWORD in .env}
+    volumes:
+      - bookings-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "event_manager_bookings"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  users-api:
+    build:
+      context: .
+      dockerfile: Services/Users/Dockerfile
+    depends_on:
+      users-db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:5239:8080"
+    environment:
+      <<: *api-environment
+      ConnectionStrings__UsersConnection: Host=users-db;Port=5432;Database=event_manager_users;Username=postgres;Password=${EVENT_MANAGER_DB_PASSWORD:?Set EVENT_MANAGER_DB_PASSWORD in .env}
+
+  events-api:
+    build:
+      context: .
+      dockerfile: Services/Events/Dockerfile
+    depends_on:
+      events-db:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:5240:8080"
+    environment:
+      <<: *api-environment
+      ConnectionStrings__EventsConnection: Host=events-db;Port=5432;Database=event_manager_events;Username=postgres;Password=${EVENT_MANAGER_DB_PASSWORD:?Set EVENT_MANAGER_DB_PASSWORD in .env}
+      Kafka__BootstrapServers: kafka:29092
+
+  bookings-api:
+    build:
+      context: .
+      dockerfile: Services/Bookings/Dockerfile
+    depends_on:
+      bookings-db:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:5241:8080"
+    environment:
+      <<: *api-environment
+      ConnectionStrings__BookingsConnection: Host=bookings-db;Port=5432;Database=event_manager_bookings;Username=postgres;Password=${EVENT_MANAGER_DB_PASSWORD:?Set EVENT_MANAGER_DB_PASSWORD in .env}
+      Kafka__BootstrapServers: kafka:29092
+
+volumes:
+  zookeeper-data:
+  zookeeper-log:
+  kafka-data:
+  users-db-data:
+  events-db-data:
+  bookings-db-data:
