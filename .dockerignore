@@ -1,0 +1,10 @@
+**/bin
+**/obj
+**/artifacts
+**/TestResults
+.git
+.vs
+.env
+**/appsettings.Development.json
+**/appsettings.Local.json
+**/secrets.json

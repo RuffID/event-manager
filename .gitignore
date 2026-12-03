@@ -49,6 +49,7 @@ publish/
 *.pubxml.user
 
 # Local settings and secrets
+/.env
 appsettings.Development.json
 appsettings.Local.json
 secrets.json
