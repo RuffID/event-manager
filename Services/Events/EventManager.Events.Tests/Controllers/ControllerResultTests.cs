@@ -84,7 +84,9 @@ public class ControllerResultTests
         PaginatedResult page = new PaginatedResult { Items = [data], TotalCount = 1, Page = 2, PageSize = 3 };
         EventServiceStub events = new EventServiceStub
         {
-            Result = ServiceResult<EventDto>.Succeed(data), Page = page, DeleteResult = ServiceResult.Succeed()
+            Result = ServiceResult<EventDto>.Succeed(data),
+            Page = page,
+            DeleteResult = ServiceResult.Succeed()
         };
         EventsController controller = new EventsController(events);
         UpdateEventDto input = new UpdateEventDto { Title = "Updated" };

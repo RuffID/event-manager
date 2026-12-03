@@ -26,6 +26,7 @@ namespace EventManager.Users.Infrastructure.Extensions
 
             services.AddDbContext<UsersDbContext>(options => options.UseNpgsql(connectionString));
             services.AddSecurityComponents(configuration);
+            services.AddBootstrapAdmin(configuration);
 
             return services.AddRepositories();
         }

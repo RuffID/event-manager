@@ -13,10 +13,9 @@ namespace EventManager.Users.Application.Tests.Services.Users;
 
 public class UserServiceTests
 {
-    [Theory]
-    [InlineData(UserRole.User)]
-    [InlineData(UserRole.Admin)]
-    public async Task Register_SavesHashedPasswordAndReturnsSafeUserData(UserRole role)
+    /// <summary>Проверяет хеширование пароля и назначение роли User при регистрации.</summary>
+    [Fact]
+    public async Task Register_SavesHashedPasswordAndReturnsSafeUserData()
     {
         // Arrange
         UserRepositoryStub users = new UserRepositoryStub();
@@ -25,7 +24,7 @@ public class UserServiceTests
         TokenGeneratorStub tokens = new TokenGeneratorStub();
         RecordingLogger<UserService> logger = new RecordingLogger<UserService>();
         UserService service = new UserService(users, work, hasher, tokens, logger);
-        RegisterUserDto dto = new RegisterUserDto { Login = "  learner  ", Password = "private-password", Role = role };
+        RegisterUserDto dto = new RegisterUserDto { Login = "  learner  ", Password = "private-password" };
         CancellationToken token = TestContext.Current.CancellationToken;
 
         // Act
@@ -40,10 +39,10 @@ public class UserServiceTests
         Assert.Equal(hasher.HashResult, saved.PasswordHash);
         Assert.NotEqual(dto.Password, saved.PasswordHash);
         Assert.Equal(dto.Password, hasher.HashedPassword);
-        Assert.Equal(role, saved.Role);
+        Assert.Equal(UserRole.User, saved.Role);
         Assert.Equal(saved.Id, data.Id);
         Assert.Equal(saved.Login, data.Login);
-        Assert.Equal(role, data.Role);
+        Assert.Equal(UserRole.User, data.Role);
         Assert.Equal(token, Assert.Single(work.SavedTokens));
         Assert.Equal(("learner", token), Assert.Single(users.Reads));
         Assert.Null(tokens.ReceivedUser);
@@ -91,11 +90,11 @@ public class UserServiceTests
         }
     }
 
+    /// <summary>Проверяет, что неполные учётные данные отклоняются до обращения к репозиторию.</summary>
     [Theory]
-    [InlineData("", "password", UserRole.User)]
-    [InlineData("learner", " ", UserRole.User)]
-    [InlineData("learner", "password", (UserRole)99)]
-    public async Task Register_InvalidDataDoesNotReadOrSave(string login, string password, UserRole role)
+    [InlineData("", "password")]
+    [InlineData("learner", " ")]
+    public async Task Register_InvalidDataDoesNotReadOrSave(string login, string password)
     {
         // Arrange
         UserRepositoryStub users = new UserRepositoryStub();
@@ -104,7 +103,7 @@ public class UserServiceTests
 
         // Act
         ServiceResult<UserInfo> result = await service.RegisterAsync(
-            new RegisterUserDto { Login = login, Password = password, Role = role }, TestContext.Current.CancellationToken);
+            new RegisterUserDto { Login = login, Password = password }, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.False(result.Success);

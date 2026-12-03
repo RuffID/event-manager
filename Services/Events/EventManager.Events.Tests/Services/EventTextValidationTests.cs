@@ -22,8 +22,11 @@ namespace EventManager.Events.Api.Tests.Services
             DateTime startAt = DateTime.UtcNow.AddDays(1);
             CreateEventDto create = new CreateEventDto
             {
-                Title = title, Description = description, StartAt = startAt,
-                EndAt = startAt.AddHours(2), TotalSeats = 10
+                Title = title,
+                Description = description,
+                StartAt = startAt,
+                EndAt = startAt.AddHours(2),
+                TotalSeats = 10
             };
             List<ValidationResult> errors = new List<ValidationResult>();
 
@@ -46,7 +49,10 @@ namespace EventManager.Events.Api.Tests.Services
             await database.SeedAsync(existing);
             UpdateEventDto update = new UpdateEventDto
             {
-                Title = title, Description = description, StartAt = startAt, EndAt = startAt.AddHours(2)
+                Title = title,
+                Description = description,
+                StartAt = startAt,
+                EndAt = startAt.AddHours(2)
             };
             errors.Clear();
 

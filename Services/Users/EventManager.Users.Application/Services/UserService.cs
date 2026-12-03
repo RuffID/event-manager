@@ -3,6 +3,7 @@ using EventManager.Users.Application.Abstractions.Security;
 using EventManager.Users.Application.Models.Dtos;
 using EventManager.Users.Application.Models.Results;
 using EventManager.Users.Domain.Entities;
+using EventManager.Users.Domain.Enums;
 using EventManager.Users.Domain.Exceptions;
 using Microsoft.Extensions.Logging;
 
@@ -31,11 +32,6 @@ namespace EventManager.Users.Application.Services
                 return ServiceResult<UserInfo>.Fail(ServiceErrorType.Validation, "Login and password are required.");
             }
 
-            if (!Enum.IsDefined(dto.Role))
-            {
-                return ServiceResult<UserInfo>.Fail(ServiceErrorType.Validation, "User role is not supported.");
-            }
-
             string login = dto.Login.Trim();
             User? existing = await users.GetByLoginAsync(login, cancellationToken);
             if (existing is not null)
@@ -44,7 +40,7 @@ namespace EventManager.Users.Application.Services
             }
 
             string passwordHash = passwordHasher.Hash(dto.Password);
-            User user = new User(Guid.NewGuid(), login, passwordHash, dto.Role);
+            User user = new User(Guid.NewGuid(), login, passwordHash, UserRole.User);
             users.Add(user);
 
             try

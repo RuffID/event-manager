@@ -1,10 +1,6 @@
 using EventManager.Events.Domain.Entities;
 using EventManager.Events.Application.Models.Dtos;
-using EventManager.Events.Application.Models.Results;
-using EventManager.Events.Application.Services;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Diagnostics;
-using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace EventManager.Events.Api.Tests.Services
@@ -29,11 +25,16 @@ namespace EventManager.Events.Api.Tests.Services
             CancellationToken token = cancellation.Token;
             CreateEventDto create = new CreateEventDto
             {
-                Title = "Новое событие", StartAt = startAt, EndAt = startAt.AddHours(2), TotalSeats = 2
+                Title = "Новое событие",
+                StartAt = startAt,
+                EndAt = startAt.AddHours(2),
+                TotalSeats = 2
             };
             UpdateEventDto update = new UpdateEventDto
             {
-                Title = "Новое название", StartAt = startAt, EndAt = startAt.AddHours(2)
+                Title = "Новое название",
+                StartAt = startAt,
+                EndAt = startAt.AddHours(2)
             };
 
             // Act

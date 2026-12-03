@@ -17,7 +17,9 @@ namespace EventManager.Events.Application.Tests.Models
             // Arrange
             PaginatedResult result = new PaginatedResult
             {
-                TotalCount = totalCount, Page = 1, PageSize = pageSize
+                TotalCount = totalCount,
+                Page = 1,
+                PageSize = pageSize
             };
 
             // Act

@@ -21,7 +21,7 @@ builder.Services.AddApplication();
 
 var app = builder.Build();
 
-app.Services.ApplyDatabaseMigrations();
+await app.Services.InitializeDatabaseAsync();
 
 app.UseMiddleware<GlobalExceptionMiddleware>();
 
@@ -29,5 +29,6 @@ app.UseSwagger();
 app.UseSwaggerUI();
 
 app.MapControllers();
+app.MapGet("/health", () => Results.Ok()).ExcludeFromDescription();
 
 app.Run();

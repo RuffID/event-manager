@@ -11,7 +11,8 @@ namespace EventManager.Users.Api.Tests.Services
     {
         private readonly IServiceScope _scope;
 
-        public ServiceTestContext()
+        /// <summary>Настраивает временное хранилище и, при необходимости, начальные реквизиты администратора.</summary>
+        public ServiceTestContext(string? adminLogin = null, string? adminPassword = null)
         {
             string databaseName = Guid.NewGuid().ToString();
             ServiceCollection services = new ServiceCollection();
@@ -26,10 +27,13 @@ namespace EventManager.Users.Api.Tests.Services
                     ["Jwt:Issuer"] = "test-issuer",
                     ["Jwt:Audience"] = "test-audience",
                     ["Jwt:SigningKeyBase64"] = Convert.ToBase64String(new byte[32]),
-                    ["Jwt:LifetimeMinutes"] = "15"
+                    ["Jwt:LifetimeMinutes"] = "15",
+                    ["BootstrapAdmin:Login"] = adminLogin,
+                    ["BootstrapAdmin:Password"] = adminPassword
                 })
                 .Build();
             services.AddSecurityComponents(JwtConfiguration);
+            services.AddBootstrapAdmin(JwtConfiguration);
             services.AddRepositories();
             services.AddApplication();
 

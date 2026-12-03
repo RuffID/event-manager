@@ -15,8 +15,8 @@ namespace EventManager.Users.Api.Controllers
     [Produces("application/json")]
     public class AuthController(IUserService userService) : ControllerBase
     {
-        /// <summary>Регистрирует пользователя с ролью User по умолчанию; учебное ТЗ также разрешает выбрать Admin.</summary>
-        /// <param name="dto">Логин, пароль и необязательная роль.</param>
+        /// <summary>Регистрирует учётную запись с ролью User.</summary>
+        /// <param name="dto">Логин и пароль.</param>
         /// <param name="cancellationToken">Токен отмены HTTP-запроса.</param>
         /// <response code="204">Пользователь зарегистрирован. Тело ответа отсутствует.</response>
         /// <response code="400">Переданы невалидные данные.</response>

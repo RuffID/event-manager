@@ -1,5 +1,4 @@
 using System.ComponentModel.DataAnnotations;
-using EventManager.Users.Domain.Enums;
 
 namespace EventManager.Users.Application.Models.Dtos
 {
@@ -14,9 +13,5 @@ namespace EventManager.Users.Application.Models.Dtos
         [Required]
         [MinLength(8)]
         public string Password { get; set; } = string.Empty;
-
-        /// <summary>Получает или задаёт роль; выбор Admin разрешён ТЗ для учебного тестирования.</summary>
-        [EnumDataType(typeof(UserRole))]
-        public UserRole Role { get; set; } = UserRole.User;
     }
 }

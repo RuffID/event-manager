@@ -15,10 +15,10 @@ namespace EventManager.Users.Api.Tests.Controllers
         public async Task Register_ReturnsNoContentAndForwardsInput()
         {
             // Arrange
-            UserInfo user = new UserInfo { Id = Guid.NewGuid(), Login = "student", Role = UserRole.Admin };
+            UserInfo user = new UserInfo { Id = Guid.NewGuid(), Login = "student", Role = UserRole.User };
             UserServiceStub service = new UserServiceStub { RegisterResult = ServiceResult<UserInfo>.Succeed(user) };
             AuthController controller = new AuthController(service);
-            RegisterUserDto input = new RegisterUserDto { Login = "student", Password = "password", Role = UserRole.Admin };
+            RegisterUserDto input = new RegisterUserDto { Login = "student", Password = "password" };
             using CancellationTokenSource cancellation = new CancellationTokenSource();
 
             // Act

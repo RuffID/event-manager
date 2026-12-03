@@ -26,6 +26,34 @@ namespace EventManager.Users.Infrastructure.Extensions
             return services;
         }
 
+        /// <summary>Подключает создание начальной учётной записи администратора при запуске Users.</summary>
+        public static IServiceCollection AddBootstrapAdmin(
+            this IServiceCollection services,
+            IConfiguration configuration)
+        {
+            services.AddOptions<BootstrapAdminOptions>()
+                .Bind(configuration.GetSection(BootstrapAdminOptions.SECTION_NAME))
+                .Validate(IsValidBootstrapAdminOptions,
+                    "Configure both BootstrapAdmin:Login and BootstrapAdmin:Password (at least 8 characters), or leave both empty.")
+                .ValidateOnStart();
+            services.AddScoped<BootstrapAdmin>();
+
+            return services;
+        }
+
+        /// <summary>Проверяет, что реквизиты администратора заданы вместе и пароль допустим.</summary>
+        private static bool IsValidBootstrapAdminOptions(BootstrapAdminOptions options)
+        {
+            if (string.IsNullOrEmpty(options.Login) && string.IsNullOrEmpty(options.Password))
+            {
+                return true;
+            }
+
+            return !string.IsNullOrWhiteSpace(options.Login)
+                && !string.IsNullOrWhiteSpace(options.Password)
+                && options.Password.Length >= 8;
+        }
+
         private static bool IsValidJwtOptions(JwtOptions options)
         {
             if (string.IsNullOrWhiteSpace(options.Issuer) || string.IsNullOrWhiteSpace(options.Audience))

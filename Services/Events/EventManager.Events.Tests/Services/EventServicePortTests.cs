@@ -384,8 +384,11 @@ public class EventServicePortTests
 
         return new CreateEventDto
         {
-            Title = "Created", Description = "Description", StartAt = startAt,
-            EndAt = startAt.AddHours(2), TotalSeats = 2
+            Title = "Created",
+            Description = "Description",
+            StartAt = startAt,
+            EndAt = startAt.AddHours(2),
+            TotalSeats = 2
         };
     }
 
@@ -400,7 +403,9 @@ public class EventServicePortTests
     {
         return new UpdateEventDto
         {
-            Title = "Updated", Description = "Changed", StartAt = existing.StartAt.AddHours(1),
+            Title = "Updated",
+            Description = "Changed",
+            StartAt = existing.StartAt.AddHours(1),
             EndAt = existing.EndAt.AddHours(1)
         };
     }

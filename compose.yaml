@@ -4,6 +4,21 @@ x-api-environment: &api-environment
   Jwt__Audience: event-manager-api
   Jwt__SigningKeyBase64: ${JWT_SIGNING_KEY_BASE64:?Set JWT_SIGNING_KEY_BASE64 in .env}
 
+x-api-healthcheck: &api-healthcheck
+  test:
+    - CMD
+    - bash
+    - -ec
+    - >-
+      exec 3<>/dev/tcp/127.0.0.1/8080;
+      printf 'GET /health HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n' >&3;
+      read -r _ status _ <&3;
+      test "$$status" = 200
+  interval: 10s
+  timeout: 3s
+  retries: 5
+  start_period: 30s
+
 services:
   zookeeper:
     image: confluentinc/cp-zookeeper:7.6.1
@@ -89,6 +104,7 @@ services:
     build:
       context: .
       dockerfile: Services/Users/Dockerfile
+    healthcheck: *api-healthcheck
     depends_on:
       users-db:
         condition: service_healthy
@@ -96,12 +112,15 @@ services:
       - "127.0.0.1:5239:8080"
     environment:
       <<: *api-environment
+      BootstrapAdmin__Login: ${BOOTSTRAP_ADMIN_LOGIN:-}
+      BootstrapAdmin__Password: ${BOOTSTRAP_ADMIN_PASSWORD:-}
       ConnectionStrings__UsersConnection: Host=users-db;Port=5432;Database=event_manager_users;Username=postgres;Password=${EVENT_MANAGER_DB_PASSWORD:?Set EVENT_MANAGER_DB_PASSWORD in .env}
 
   events-api:
     build:
       context: .
       dockerfile: Services/Events/Dockerfile
+    healthcheck: *api-healthcheck
     depends_on:
       events-db:
         condition: service_healthy
@@ -118,6 +137,7 @@ services:
     build:
       context: .
       dockerfile: Services/Bookings/Dockerfile
+    healthcheck: *api-healthcheck
     depends_on:
       bookings-db:
         condition: service_healthy

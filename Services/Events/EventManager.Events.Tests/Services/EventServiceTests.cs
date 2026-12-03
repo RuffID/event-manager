@@ -1,5 +1,4 @@
 using EventManager.Events.Application.Models.Dtos;
-using EventManager.Events.Domain.Entities;
 using EventManager.Events.Application.Models.Results;
 using EventManager.Events.Infrastructure.DataAccess;
 using Microsoft.EntityFrameworkCore;
@@ -521,7 +520,10 @@ namespace EventManager.Events.Api.Tests.Services
             DateTime startAt = DateTime.UtcNow.AddDays(-1);
             CreateEventDto dto = new CreateEventDto
             {
-                Title = "Событие", StartAt = startAt, EndAt = startAt.AddHours(2), TotalSeats = 10
+                Title = "Событие",
+                StartAt = startAt,
+                EndAt = startAt.AddHours(2),
+                TotalSeats = 10
             };
 
             // Act
@@ -551,7 +553,8 @@ namespace EventManager.Events.Api.Tests.Services
             context.ChangeTracker.Clear();
             UpdateEventDto dto = new UpdateEventDto
             {
-                Title = "Новое название", Description = "Новое описание",
+                Title = "Новое название",
+                Description = "Новое описание",
                 StartAt = changeStartAt ? pastStartAt.AddHours(1) : pastStartAt,
                 EndAt = pastStartAt.AddHours(2)
             };
