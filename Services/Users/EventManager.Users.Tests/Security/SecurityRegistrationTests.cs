@@ -8,18 +8,28 @@ using Xunit;
 
 namespace EventManager.Users.Api.Tests.Security
 {
+    /// <summary>
+    /// Проверяет регистрацию сервисов безопасности и валидацию настроек JWT при запуске.
+    /// </summary>
     public class SecurityRegistrationTests
     {
+        /// <summary>
+        /// Проверяет, что при корректных настройках доступны хеширование паролей и выпуск JWT.
+        /// </summary>
         [Fact]
-        public void AddSecurityComponents_ResolvesComponents_WhenSettingsAreValid()
+        public async Task AddSecurityComponents_ResolvesComponents_WhenSettingsAreValid()
         {
             // Arrange
             Dictionary<string, string?> values = CreateSettings();
+
             using ServiceProvider provider = CreateProvider(values);
             using IServiceScope scope = provider.CreateScope();
 
+            IAsyncStartupValidator validator = provider.GetRequiredService<IAsyncStartupValidator>();
+
             // Act
-            provider.GetRequiredService<IStartupValidator>().Validate();
+            await validator.ValidateAsync(TestContext.Current.CancellationToken);
+
             IPasswordHasher hasher = scope.ServiceProvider.GetRequiredService<IPasswordHasher>();
             IJwtTokenGenerator generator = scope.ServiceProvider.GetRequiredService<IJwtTokenGenerator>();
             JwtOptions options = provider.GetRequiredService<IOptions<JwtOptions>>().Value;
@@ -33,6 +43,9 @@ namespace EventManager.Users.Api.Tests.Security
             Assert.Equal(15, options.LifetimeMinutes);
         }
 
+        /// <summary>
+        /// Проверяет, что при запуске валидатор отклоняет некорректные настройки JWT.
+        /// </summary>
         [Theory]
         [InlineData("Jwt:Issuer", "")]
         [InlineData("Jwt:Audience", " ")]
@@ -41,19 +54,21 @@ namespace EventManager.Users.Api.Tests.Security
         [InlineData("Jwt:SigningKeyBase64", "c2hvcnQ=")]
         [InlineData("Jwt:LifetimeMinutes", "0")]
         [InlineData("Jwt:LifetimeMinutes", "-1")]
-        public void AddSecurityComponents_RejectsInvalidSettings_DuringStartupValidation(string key, string value)
+        public async Task AddSecurityComponents_RejectsInvalidSettings_DuringStartupValidation(string key, string value)
         {
             // Arrange
             Dictionary<string, string?> values = CreateSettings();
             values[key] = value;
+
             using ServiceProvider provider = CreateProvider(values);
-            IStartupValidator validator = provider.GetRequiredService<IStartupValidator>();
+
+            IAsyncStartupValidator validator = provider.GetRequiredService<IAsyncStartupValidator>();
 
             // Act
-            Action action = validator.Validate;
+            Func<Task> action = () => validator.ValidateAsync(TestContext.Current.CancellationToken);
 
             // Assert
-            Assert.Throws<OptionsValidationException>(action);
+            await Assert.ThrowsAsync<OptionsValidationException>(action);
         }
 
         private static Dictionary<string, string?> CreateSettings()
