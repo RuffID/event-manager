@@ -30,8 +30,11 @@ public class EventServiceCacheTests
     }
 
     /// <summary>Пока сохранение не завершилось, сервис не удаляет карточку.</summary>
-    [Fact]
-    public async Task Delete_WaitsForSaveBeforeInvalidatingCard()
+    [Theory]
+    [InlineData("create")]
+    [InlineData("update")]
+    [InlineData("delete")]
+    public async Task Write_WaitsForSaveBeforeInvalidatingCard(string operation)
     {
         // Arrange
         CancellationToken token = TestContext.Current.CancellationToken;
@@ -41,11 +44,11 @@ public class EventServiceCacheTests
         TaskCompletionSource<int> save = new(TaskCreationOptions.RunContinuationsAsynchronously);
         Mock<IUnitOfWork> work = new();
         work.Setup(unit => unit.SaveChangesAsync(token)).Returns(save.Task);
-        _cache.Setup(cache => cache.RemoveAsync($"event:{target.Id}", token)).Returns(Task.CompletedTask);
+        _cache.Setup(cache => cache.RemoveAsync(It.IsAny<string>(), token)).Returns(Task.CompletedTask);
         EventService service = new(_events, work.Object, _cache.Object, _options);
 
         // Act
-        Task<ServiceResult> deletion = service.DeleteEventAsync(target.Id, token);
+        Task<bool> write = WriteEventAsync(service, operation, target, token);
 
         // Assert
         work.Verify(unit => unit.SaveChangesAsync(token), Times.Once);
@@ -53,11 +56,18 @@ public class EventServiceCacheTests
 
         // Act
         save.SetResult(1);
-        ServiceResult result = await deletion;
+        bool success = await write;
 
         // Assert
-        Assert.True(result.Success);
-        _cache.Verify(cache => cache.RemoveAsync($"event:{target.Id}", token), Times.Once);
+        Assert.True(success);
+        Guid id = target.Id;
+        if (operation == "create")
+        {
+            id = Assert.IsType<Event>(_events.Added).Id;
+        }
+
+        _cache.Verify(cache => cache.RemoveAsync($"event:{id}", token), Times.Once);
+        _cache.VerifyNoOtherCalls();
     }
 
     /// <summary>Готовая карточка возвращается без чтения репозитория и продления TTL.</summary>
@@ -134,5 +144,42 @@ public class EventServiceCacheTests
         _cache.Verify(cache => cache.SetAsync(TOP_KEY, It.Is<List<EventDto>>(list => list == result),
             _options.TopTtl, token), Times.Once);
         _cache.VerifyNoOtherCalls();
+    }
+
+    /// <summary>Выполняет выбранную операцию записи и возвращает признак успеха.</summary>
+    private static async Task<bool> WriteEventAsync(
+        EventService service, string operation, Event target, CancellationToken token)
+    {
+        if (operation == "create")
+        {
+            CreateEventDto input = new()
+            {
+                Title = target.Title,
+                StartAt = target.StartAt,
+                EndAt = target.EndAt,
+                TotalSeats = target.TotalSeats
+            };
+
+            return (await service.CreateEventAsync(input, token)).Success;
+        }
+
+        if (operation == "update")
+        {
+            UpdateEventDto input = new()
+            {
+                Title = "Updated",
+                StartAt = target.StartAt,
+                EndAt = target.EndAt
+            };
+
+            return (await service.UpdateEventAsync(target.Id, input, token)).Success;
+        }
+
+        if (operation == "delete")
+        {
+            return (await service.DeleteEventAsync(target.Id, token)).Success;
+        }
+
+        throw new ArgumentOutOfRangeException(nameof(operation));
     }
 }
