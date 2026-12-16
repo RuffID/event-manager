@@ -27,23 +27,17 @@ namespace EventManager.Events.Application.Services
         {
             cancellationToken.ThrowIfCancellationRequested();
 
-            string key = EventCacheKeys.Card(id);
-            (EventDto? cached, bool isAvailable) = await cache.GetAsync<EventDto>(key, cancellationToken);
-            if (cached is not null)
-            {
-                return ServiceResult<EventDto>.Succeed(cached);
-            }
+            EventDto? card = await EventCacheLoader.GetOrLoadAsync<EventDto>(
+                cache, EventCacheKeys.Card(id), cacheOptions.CardTtl,
+                async () =>
+                {
+                    Event? @event = await eventRepository.GetByIdAsync(id, cancellationToken);
 
-            Event? @event = await eventRepository.GetByIdAsync(id, cancellationToken);
-            if (@event is null)
+                    return @event?.ToDto();
+                }, cancellationToken);
+            if (card is null)
             {
                 return ServiceResult<EventDto>.Fail(ServiceErrorType.NotFound, "Event not found.");
-            }
-
-            EventDto card = @event.ToDto();
-            if (isAvailable)
-            {
-                await cache.SetAsync(key, card, cacheOptions.CardTtl, cancellationToken);
             }
 
             return ServiceResult<EventDto>.Succeed(card);
@@ -54,21 +48,16 @@ namespace EventManager.Events.Application.Services
         {
             cancellationToken.ThrowIfCancellationRequested();
 
-            (List<EventDto>? cached, bool isAvailable) =
-                await cache.GetAsync<List<EventDto>>(EventCacheKeys.TOP_TEN, cancellationToken);
-            if (cached is not null)
-            {
-                return cached;
-            }
+            List<EventDto>? ranking = await EventCacheLoader.GetOrLoadAsync<List<EventDto>>(
+                cache, EventCacheKeys.TOP_TEN, cacheOptions.TopTtl,
+                async () =>
+                {
+                    IReadOnlyList<Event> events = await eventRepository.GetTopEventsAsync(cancellationToken);
 
-            IReadOnlyList<Event> events = await eventRepository.GetTopEventsAsync(cancellationToken);
-            List<EventDto> ranking = events.Select(item => item.ToDto()).ToList();
-            if (isAvailable)
-            {
-                await cache.SetAsync(EventCacheKeys.TOP_TEN, ranking, cacheOptions.TopTtl, cancellationToken);
-            }
+                    return events.Select(item => item.ToDto()).ToList();
+                }, cancellationToken);
 
-            return ranking;
+            return ranking ?? throw new InvalidOperationException("Event ranking must not be null.");
         }
 
         /// <inheritdoc />

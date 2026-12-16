@@ -258,7 +258,7 @@ public class EventServicePortTests
         Assert.Equal(3, page.TotalPages);
         Assert.Equal(("Original", existing.StartAt, existing.EndAt, 2, 3), events.PageArguments);
         Assert.Equal(new[] { ("read", existing.Id, cancellation.Token), ("page", Guid.Empty, cancellation.Token) }, events.Calls);
-        _cache.Verify(cache => cache.GetAsync<EventDto>(key, cancellation.Token), Times.Once);
+        _cache.Verify(cache => cache.GetAsync<EventDto>(key, cancellation.Token), Times.Exactly(2));
         _cache.Verify(cache => cache.SetAsync(key, card, _options.CardTtl, cancellation.Token), Times.Once);
         _cache.VerifyNoOtherCalls();
         Assert.Empty(work.SavedTokens);

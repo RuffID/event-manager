@@ -140,9 +140,33 @@ public class EventServiceCacheTests
         Assert.Equal(("top", Guid.Empty, token), Assert.Single(_events.Calls));
         Assert.Equal(_events.TopEvents.Select(item => (item.Id, item.AvailableSeats)),
             result.Select(item => (item.Id, item.AvailableSeats)));
-        _cache.Verify(cache => cache.GetAsync<List<EventDto>>(TOP_KEY, token), Times.Once);
+        _cache.Verify(cache => cache.GetAsync<List<EventDto>>(TOP_KEY, token), Times.Exactly(2));
         _cache.Verify(cache => cache.SetAsync(TOP_KEY, It.Is<List<EventDto>>(list => list == result),
             _options.TopTtl, token), Times.Once);
+        _cache.VerifyNoOtherCalls();
+    }
+
+    /// <summary>Если Redis стал недоступен при повторном чтении, сервис не пытается записать карточку.</summary>
+    [Fact]
+    public async Task CardMiss_CacheFailsDuringRecheck_ReadsRepositoryWithoutWriting()
+    {
+        // Arrange
+        CancellationToken token = TestContext.Current.CancellationToken;
+        DateTime start = DateTime.UtcNow.AddDays(1);
+        Event existing = Event.Create("Concert", null, start, start.AddHours(1), 10);
+        _events.Event = existing;
+        string key = $"event:{existing.Id}";
+        _cache.SetupSequence(cache => cache.GetAsync<EventDto>(key, token))
+            .ReturnsAsync((null, true))
+            .ReturnsAsync((null, false));
+
+        // Act
+        ServiceResult<EventDto> result = await _service.GetEventByIdAsync(existing.Id, token);
+
+        // Assert
+        Assert.Equal(existing.Id, Assert.IsType<EventDto>(result.Data).Id);
+        Assert.Equal(("read", existing.Id, token), Assert.Single(_events.Calls));
+        _cache.Verify(cache => cache.GetAsync<EventDto>(key, token), Times.Exactly(2));
         _cache.VerifyNoOtherCalls();
     }
 
