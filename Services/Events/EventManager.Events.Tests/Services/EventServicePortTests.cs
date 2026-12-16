@@ -49,6 +49,7 @@ public class EventServicePortTests
         Assert.Equal(input.TotalSeats, dto.TotalSeats);
         Assert.Equal(input.TotalSeats, dto.AvailableSeats);
         Assert.Equal(cancellation.Token, Assert.Single(work.SavedTokens));
+        VerifyOnlyCardRemoved(added.Id, cancellation.Token);
     }
 
     /// <summary>Изменение использует отслеживаемое событие.</summary>
@@ -80,6 +81,7 @@ public class EventServicePortTests
         Assert.Equal(("update", existing.Id, cancellation.Token), Assert.Single(events.Calls));
         Assert.Null(events.Added);
         Assert.Equal(cancellation.Token, Assert.Single(work.SavedTokens));
+        VerifyOnlyCardRemoved(existing.Id, cancellation.Token);
     }
 
     /// <summary>Удаление сохраняется с токеном запроса.</summary>
@@ -102,6 +104,7 @@ public class EventServicePortTests
         Assert.Same(existing, events.Removed);
         Assert.Equal(("update", existing.Id, cancellation.Token), Assert.Single(events.Calls));
         Assert.Equal(cancellation.Token, Assert.Single(work.SavedTokens));
+        VerifyOnlyCardRemoved(existing.Id, cancellation.Token);
     }
 
     /// <summary>Отсутствующее событие не сохраняется в базе или кеше.</summary>
@@ -192,7 +195,7 @@ public class EventServicePortTests
         Assert.Empty(work.SavedTokens);
     }
 
-    /// <summary>Ошибка сохранения передаётся вызывающему коду.</summary>
+    /// <summary>Ошибка сохранения передаётся вызывающему коду, а кеш остаётся без изменений.</summary>
     [Theory]
     [InlineData("create")]
     [InlineData("update")]
@@ -219,6 +222,7 @@ public class EventServicePortTests
         // Assert
         Assert.Same(failure, await Assert.ThrowsAsync<InvalidOperationException>(action));
         Assert.Equal(cancellation.Token, Assert.Single(work.SavedTokens));
+        _cache.VerifyNoOtherCalls();
     }
 
     /// <summary>Чтение передаёт фильтры и токен, при промахе кеширует только карточку.</summary>
@@ -407,6 +411,13 @@ public class EventServicePortTests
         {
             Assert.Empty(events.Calls);
         }
+    }
+
+    /// <summary>Проверяет удаление одной карточки без изменения рейтинга.</summary>
+    private void VerifyOnlyCardRemoved(Guid id, CancellationToken token)
+    {
+        _cache.Verify(cache => cache.RemoveAsync($"event:{id}", token), Times.Once);
+        _cache.VerifyNoOtherCalls();
     }
 
     /// <summary>Создаёт сервис с наблюдаемым кешем текущего теста.</summary>

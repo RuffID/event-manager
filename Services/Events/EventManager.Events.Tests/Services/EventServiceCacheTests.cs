@@ -1,4 +1,5 @@
 using EventManager.Events.Application.Abstractions.Caching;
+using EventManager.Events.Application.Abstractions.Persistence;
 using EventManager.Events.Application.Caching;
 using EventManager.Events.Application.Models.Dtos;
 using EventManager.Events.Application.Models.Results;
@@ -9,7 +10,7 @@ using Xunit;
 
 namespace EventManager.Events.Application.Tests.Services;
 
-/// <summary>Проверяет чтение карточек и рейтинга через кеш.</summary>
+/// <summary>Проверяет чтение карточек и рейтинга через кеш и порядок удаления карточки.</summary>
 public class EventServiceCacheTests
 {
     private const string TOP_KEY = "events:top10";
@@ -26,6 +27,37 @@ public class EventServiceCacheTests
     public EventServiceCacheTests()
     {
         _service = new EventService(_events, new RecordingUnitOfWork(), _cache.Object, _options);
+    }
+
+    /// <summary>Пока сохранение не завершилось, сервис не удаляет карточку.</summary>
+    [Fact]
+    public async Task Delete_WaitsForSaveBeforeInvalidatingCard()
+    {
+        // Arrange
+        CancellationToken token = TestContext.Current.CancellationToken;
+        DateTime start = DateTime.UtcNow.AddDays(1);
+        Event target = Event.Create("Concert", null, start, start.AddHours(1), 10);
+        _events.Event = target;
+        TaskCompletionSource<int> save = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        Mock<IUnitOfWork> work = new();
+        work.Setup(unit => unit.SaveChangesAsync(token)).Returns(save.Task);
+        _cache.Setup(cache => cache.RemoveAsync($"event:{target.Id}", token)).Returns(Task.CompletedTask);
+        EventService service = new(_events, work.Object, _cache.Object, _options);
+
+        // Act
+        Task<ServiceResult> deletion = service.DeleteEventAsync(target.Id, token);
+
+        // Assert
+        work.Verify(unit => unit.SaveChangesAsync(token), Times.Once);
+        _cache.VerifyNoOtherCalls();
+
+        // Act
+        save.SetResult(1);
+        ServiceResult result = await deletion;
+
+        // Assert
+        Assert.True(result.Success);
+        _cache.Verify(cache => cache.RemoveAsync($"event:{target.Id}", token), Times.Once);
     }
 
     /// <summary>Готовая карточка возвращается без чтения репозитория и продления TTL.</summary>

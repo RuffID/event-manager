@@ -138,7 +138,7 @@ namespace EventManager.Events.Application.Services
             }
 
             eventRepository.Add(@event);
-            await unitOfWork.SaveChangesAsync(cancellationToken);
+            await SaveAndInvalidateCardAsync(@event.Id, cancellationToken);
 
             return ServiceResult<EventDto>.Succeed(@event.ToDto());
         }
@@ -193,7 +193,7 @@ namespace EventManager.Events.Application.Services
                 return ServiceResult<EventDto>.Fail(ServiceErrorType.Validation, exception.Message);
             }
 
-            await unitOfWork.SaveChangesAsync(cancellationToken);
+            await SaveAndInvalidateCardAsync(id, cancellationToken);
 
             return ServiceResult<EventDto>.Succeed(updatedEvent.ToDto());
         }
@@ -209,9 +209,16 @@ namespace EventManager.Events.Application.Services
             }
 
             eventRepository.Remove(@event);
-            await unitOfWork.SaveChangesAsync(cancellationToken);
+            await SaveAndInvalidateCardAsync(id, cancellationToken);
 
             return ServiceResult.Succeed();
+        }
+
+        /// <summary>Удаляет карточку из кеша только после успешного сохранения мероприятия.</summary>
+        private async Task SaveAndInvalidateCardAsync(Guid id, CancellationToken cancellationToken)
+        {
+            await unitOfWork.SaveChangesAsync(cancellationToken);
+            await cache.RemoveAsync(EventCacheKeys.Card(id), cancellationToken);
         }
     }
 }

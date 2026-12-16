@@ -1,5 +1,7 @@
 using EventManager.Contracts;
+using EventManager.Events.Application.Abstractions.Caching;
 using EventManager.Events.Application.Abstractions.Persistence;
+using EventManager.Events.Application.Caching;
 using EventManager.Events.Domain.Entities;
 using Microsoft.Extensions.Logging;
 
@@ -10,9 +12,10 @@ public class BookingConfirmedHandler(
     IEventRepository events,
     IProcessedConfirmationRepository confirmations,
     IUnitOfWork unitOfWork,
+    ICache cache,
     ILogger<BookingConfirmedHandler> logger)
 {
-    /// <summary>Сохраняет отметку о подтверждении и изменение остатка в одной транзакции.</summary>
+    /// <summary>Сохраняет отметку и остаток в одной транзакции, затем удаляет карточку при списании мест.</summary>
     public async Task HandleAsync(BookingConfirmed confirmation, CancellationToken cancellationToken)
     {
         if (await confirmations.ExistsAsync(confirmation.BookingId, cancellationToken))
@@ -21,12 +24,13 @@ public class BookingConfirmedHandler(
         }
 
         Event? target = await events.GetByIdForUpdateAsync(confirmation.EventId, cancellationToken);
+        bool seatsReserved = target is not null && target.TryReserveSeats(confirmation.Quantity);
         if (target is null)
         {
             logger.LogWarning("Skipping booking {BookingId}: event {EventId} was not found.",
                 confirmation.BookingId, confirmation.EventId);
         }
-        else if (!target.TryReserveSeats(confirmation.Quantity))
+        else if (!seatsReserved)
         {
             logger.LogWarning("Skipping booking {BookingId}: event {EventId} has {Available} seats, requested {Quantity}.",
                 confirmation.BookingId, confirmation.EventId, target.AvailableSeats, confirmation.Quantity);
@@ -34,5 +38,10 @@ public class BookingConfirmedHandler(
 
         confirmations.Add(confirmation.BookingId);
         await unitOfWork.SaveChangesAsync(cancellationToken);
+
+        if (seatsReserved)
+        {
+            await cache.RemoveAsync(EventCacheKeys.Card(confirmation.EventId), cancellationToken);
+        }
     }
 }
