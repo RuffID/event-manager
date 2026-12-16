@@ -14,7 +14,7 @@
 
 Запустите Docker с поддержкой Compose и создайте `.env` в корне репозитория. Задайте `JWT_SIGNING_KEY_BASE64` (не менее 32 случайных байт в Base64) и `EVENT_MANAGER_DB_PASSWORD` (случайный пароль в Base64). Сохраните файл для следующих запусков.
 
-Выполните `docker compose up` из корня репозитория. Compose поднимет ZooKeeper, Kafka, три базы PostgreSQL и три API. Swagger доступен по адресу `http://localhost:<порт>/swagger` на портах из таблицы. Для остановки с сохранением данных выполните `docker compose down`.
+Выполните `docker compose up` из корня репозитория. Compose поднимет ZooKeeper, Kafka, Redis, три базы PostgreSQL и три API. Events подключается к Redis по адресу `redis:6379` внутри сети Compose и может запуститься без него. Swagger доступен по адресу `http://localhost:<порт>/swagger` на портах из таблицы. Для остановки с сохранением данных выполните `docker compose down`.
 
 ### Запуск без Docker
 
