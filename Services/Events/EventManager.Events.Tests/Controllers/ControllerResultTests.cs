@@ -5,12 +5,31 @@ using EventManager.Events.Application.Services;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Xunit;
-using System.Security.Claims;
+using System.Reflection;
 
 namespace EventManager.Events.Api.Tests.Controllers;
 
+/// <summary>Проверяет ответы контроллера и передачу параметров сервису.</summary>
 public class ControllerResultTests
 {
+    /// <summary>У рейтинга фиксированный путь, у карточки сохраняется параметр идентификатора.</summary>
+    [Theory]
+    [InlineData(nameof(EventsController.GetTopEvents), "top")]
+    [InlineData(nameof(EventsController.GetEvent), "{id}")]
+    public void ReadActions_DeclareExpectedGetRoutes(string action, string template)
+    {
+        // Arrange
+        MethodInfo? method = typeof(EventsController).GetMethod(action);
+        Assert.NotNull(method);
+
+        // Act
+        HttpGetAttribute? route = method.GetCustomAttribute<HttpGetAttribute>();
+
+        // Assert
+        Assert.NotNull(route);
+        Assert.Equal(template, route.Template);
+    }
+
     [Theory]
     [InlineData(ServiceErrorType.Validation, StatusCodes.Status400BadRequest)]
     [InlineData(ServiceErrorType.NotFound, StatusCodes.Status404NotFound)]
@@ -76,6 +95,7 @@ public class ControllerResultTests
         Assert.Equal(cancellation.Token, Assert.Single(events.Tokens));
     }
 
+    /// <summary>Контроллер возвращает данные сервиса и передаёт аргументы запроса.</summary>
     [Fact]
     public async Task ReadUpdateAndDelete_ReturnExpectedDataAndForwardArguments()
     {
@@ -86,6 +106,7 @@ public class ControllerResultTests
         {
             Result = ServiceResult<EventDto>.Succeed(data),
             Page = page,
+            Ranking = [data],
             DeleteResult = ServiceResult.Succeed()
         };
         EventsController controller = new EventsController(events);
@@ -96,24 +117,28 @@ public class ControllerResultTests
 
         // Act
         IActionResult list = await controller.GetEvents("Filter", from, to, 2, 3, cancellation.Token);
+        IActionResult top = await controller.GetTopEvents(cancellation.Token);
         IActionResult single = await controller.GetEvent(data.Id, cancellation.Token);
         IActionResult updated = await controller.UpdateEvent(data.Id, input, cancellation.Token);
         IActionResult deleted = await controller.DeleteEvent(data.Id, cancellation.Token);
 
         // Assert
         Assert.Same(page, Assert.IsType<OkObjectResult>(list).Value);
+        Assert.Same(events.Ranking, Assert.IsType<OkObjectResult>(top).Value);
         Assert.Same(data, Assert.IsType<OkObjectResult>(single).Value);
         Assert.Same(data, Assert.IsType<OkObjectResult>(updated).Value);
         Assert.IsType<NoContentResult>(deleted);
         Assert.Equal(("Filter", from, to, 2, 3), events.Filters);
         Assert.Equal(new[] { data.Id, data.Id, data.Id }, events.Ids);
         Assert.Same(input, events.UpdatedInput);
-        Assert.Equal(4, events.Tokens.Count);
+        Assert.Equal(5, events.Tokens.Count);
         Assert.All(events.Tokens, token => Assert.Equal(cancellation.Token, token));
     }
 
+    /// <summary>Возвращает заданные результаты и запоминает аргументы вызовов.</summary>
     private class EventServiceStub : IEventService
     {
+        public IReadOnlyList<EventDto> Ranking { get; set; } = [];
         public ServiceResult<EventDto> Result { get; set; } = ServiceResult<EventDto>.Fail(ServiceErrorType.NotFound, "Missing.");
         public ServiceResult DeleteResult { get; set; } = ServiceResult.Fail(ServiceErrorType.NotFound, "Missing.");
         public PaginatedResult Page { get; set; } = new PaginatedResult();
@@ -122,6 +147,14 @@ public class ControllerResultTests
         public CreateEventDto? CreatedInput { get; private set; }
         public UpdateEventDto? UpdatedInput { get; private set; }
         public (string? Title, DateTime? From, DateTime? To, int Page, int PageSize)? Filters { get; private set; }
+
+        /// <inheritdoc />
+        public Task<IReadOnlyList<EventDto>> GetTopEventsAsync(CancellationToken cancellationToken = default)
+        {
+            Tokens.Add(cancellationToken);
+
+            return Task.FromResult(Ranking);
+        }
 
         public Task<ServiceResult<EventDto>> GetEventByIdAsync(Guid id, CancellationToken cancellationToken = default)
         {

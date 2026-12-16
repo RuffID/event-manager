@@ -8,6 +8,9 @@ namespace EventManager.Events.Application.Abstractions.Persistence
         /// <summary>Получает событие без отслеживания или null, если оно отсутствует.</summary>
         Task<Event?> GetByIdAsync(Guid id, CancellationToken cancellationToken);
 
+        /// <summary>Получает до десяти событий по убыванию доли проданных мест, при равенстве по возрастанию Id.</summary>
+        Task<IReadOnlyList<Event>> GetTopEventsAsync(CancellationToken cancellationToken);
+
         /// <summary>Получает отслеживаемое событие для изменения или удаления.</summary>
         Task<Event?> GetByIdForUpdateAsync(Guid id, CancellationToken cancellationToken);
 

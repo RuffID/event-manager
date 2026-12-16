@@ -1,3 +1,5 @@
+using EventManager.Events.Application.Abstractions.Caching;
+using EventManager.Events.Application.Caching;
 using EventManager.Events.Application.Mappers;
 using EventManager.Events.Domain.Entities;
 using EventManager.Events.Application.Models.Dtos;
@@ -12,19 +14,54 @@ namespace EventManager.Events.Application.Services
     /// </summary>
     /// <param name="eventRepository">Репозиторий событий.</param>
     /// <param name="unitOfWork">Общая граница сохранения изменений.</param>
-    public class EventService(IEventRepository eventRepository, IUnitOfWork unitOfWork) : IEventService
+    /// <param name="cache">Кеш публичных данных мероприятий.</param>
+    /// <param name="cacheOptions">Сроки хранения карточки и рейтинга.</param>
+    public class EventService(
+        IEventRepository eventRepository,
+        IUnitOfWork unitOfWork,
+        ICache cache,
+        EventCacheOptions cacheOptions) : IEventService
     {
         /// <inheritdoc />
         public async Task<ServiceResult<EventDto>> GetEventByIdAsync(Guid id, CancellationToken cancellationToken = default)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            Event? @event = await eventRepository.GetByIdAsync(id, cancellationToken);
-            if (@event is not null)
+
+            string key = EventCacheKeys.Card(id);
+            EventDto? cached = await cache.GetAsync<EventDto>(key, cancellationToken);
+            if (cached is not null)
             {
-                return ServiceResult<EventDto>.Succeed(@event.ToDto());
+                return ServiceResult<EventDto>.Succeed(cached);
             }
 
-            return ServiceResult<EventDto>.Fail(ServiceErrorType.NotFound, "Event not found.");
+            Event? @event = await eventRepository.GetByIdAsync(id, cancellationToken);
+            if (@event is null)
+            {
+                return ServiceResult<EventDto>.Fail(ServiceErrorType.NotFound, "Event not found.");
+            }
+
+            EventDto card = @event.ToDto();
+            await cache.SetAsync(key, card, cacheOptions.CardTtl, cancellationToken);
+
+            return ServiceResult<EventDto>.Succeed(card);
+        }
+
+        /// <inheritdoc />
+        public async Task<IReadOnlyList<EventDto>> GetTopEventsAsync(CancellationToken cancellationToken = default)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            List<EventDto>? cached = await cache.GetAsync<List<EventDto>>(EventCacheKeys.TOP_TEN, cancellationToken);
+            if (cached is not null)
+            {
+                return cached;
+            }
+
+            IReadOnlyList<Event> events = await eventRepository.GetTopEventsAsync(cancellationToken);
+            List<EventDto> ranking = events.Select(item => item.ToDto()).ToList();
+            await cache.SetAsync(EventCacheKeys.TOP_TEN, ranking, cacheOptions.TopTtl, cancellationToken);
+
+            return ranking;
         }
 
         /// <inheritdoc />

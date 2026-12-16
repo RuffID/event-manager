@@ -14,6 +14,7 @@ using Xunit;
 
 namespace EventManager.Events.Api.Tests.Security
 {
+    /// <summary>Проверяет аутентификацию и доступ к мероприятиям.</summary>
     public class ApiAuthorizationTests
     {
         private const string ISSUER = "test-issuer";
@@ -98,8 +99,10 @@ namespace EventManager.Events.Api.Tests.Security
             Assert.NotNull(result.Failure);
         }
 
+        /// <summary>Проверяет доступ к действию контроллера с учётом роли и анонимных запросов.</summary>
         [Theory]
         [InlineData(typeof(EventsController), nameof(EventsController.GetEvents), null, 204)]
+        [InlineData(typeof(EventsController), nameof(EventsController.GetTopEvents), null, 204)]
         [InlineData(typeof(EventsController), nameof(EventsController.GetEvent), null, 204)]
         [InlineData(typeof(EventsController), nameof(EventsController.CreateEvent), null, 401)]
         [InlineData(typeof(EventsController), nameof(EventsController.CreateEvent), "User", 403)]

@@ -16,6 +16,17 @@ namespace EventManager.Events.Infrastructure.DataAccess.Repositories
         }
 
         /// <inheritdoc />
+        public async Task<IReadOnlyList<Event>> GetTopEventsAsync(CancellationToken cancellationToken)
+        {
+            return await context.Events.AsNoTracking()
+                .Where(item => item.TotalSeats > 0)
+                .OrderByDescending(item => (decimal)(item.TotalSeats - item.AvailableSeats) / item.TotalSeats)
+                .ThenBy(item => item.Id)
+                .Take(10)
+                .ToListAsync(cancellationToken);
+        }
+
+        /// <inheritdoc />
         public Task<Event?> GetByIdForUpdateAsync(Guid id, CancellationToken cancellationToken)
         {
             return context.Events.SingleOrDefaultAsync(entity => entity.Id == id, cancellationToken);

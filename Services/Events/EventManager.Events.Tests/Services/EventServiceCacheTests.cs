@@ -1,0 +1,106 @@
+using EventManager.Events.Application.Abstractions.Caching;
+using EventManager.Events.Application.Caching;
+using EventManager.Events.Application.Models.Dtos;
+using EventManager.Events.Application.Models.Results;
+using EventManager.Events.Application.Services;
+using EventManager.Events.Domain.Entities;
+using Moq;
+using Xunit;
+
+namespace EventManager.Events.Application.Tests.Services;
+
+/// <summary>Проверяет чтение карточек и рейтинга через кеш.</summary>
+public class EventServiceCacheTests
+{
+    private const string TOP_KEY = "events:top10";
+    private readonly Mock<ICache> _cache = new(MockBehavior.Strict);
+    private readonly RecordingEventRepository _events = new();
+    private readonly EventCacheOptions _options = new()
+    {
+        CardTtl = TimeSpan.FromSeconds(13),
+        TopTtl = TimeSpan.FromSeconds(47)
+    };
+    private readonly EventService _service;
+
+    /// <summary>Создаёт сервис без подключения к Redis и PostgreSQL.</summary>
+    public EventServiceCacheTests()
+    {
+        _service = new EventService(_events, new RecordingUnitOfWork(), _cache.Object, _options);
+    }
+
+    /// <summary>Готовая карточка возвращается без чтения репозитория и продления TTL.</summary>
+    [Fact]
+    public async Task CardHit_SkipsRepository()
+    {
+        // Arrange
+        CancellationToken token = TestContext.Current.CancellationToken;
+        EventDto card = new EventDto { Id = Guid.NewGuid(), Title = "Concert" };
+        _cache.Setup(cache => cache.GetAsync<EventDto>($"event:{card.Id}", token)).ReturnsAsync(card);
+
+        // Act
+        ServiceResult<EventDto> result = await _service.GetEventByIdAsync(card.Id, token);
+
+        // Assert
+        Assert.True(result.Success);
+        Assert.Same(card, result.Data);
+        Assert.Empty(_events.Calls);
+    }
+
+    /// <summary>Попадание в кеш исключает расчёт рейтинга даже для пустого списка.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task TopHit_SkipsRepository(bool empty)
+    {
+        // Arrange
+        CancellationToken token = TestContext.Current.CancellationToken;
+        List<EventDto> ranking = [];
+        if (!empty)
+        {
+            ranking.Add(new EventDto { Id = Guid.NewGuid() });
+        }
+
+        _cache.Setup(cache => cache.GetAsync<List<EventDto>>(TOP_KEY, token)).ReturnsAsync(ranking);
+
+        // Act
+        IReadOnlyList<EventDto> result = await _service.GetTopEventsAsync(token);
+
+        // Assert
+        Assert.Same(ranking, result);
+        Assert.Empty(_events.Calls);
+    }
+
+    /// <summary>При промахе сервис сохраняет весь результат с заданным сроком и в порядке репозитория.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task TopMiss_CachesEntireRanking(bool empty)
+    {
+        // Arrange
+        CancellationToken token = TestContext.Current.CancellationToken;
+        if (!empty)
+        {
+            DateTime start = DateTime.UtcNow.AddDays(1);
+            Event first = Event.Create("First", null, start, start.AddHours(1), 10);
+            Event second = Event.Create("Second", null, start, start.AddHours(1), 20);
+            Assert.True(first.TryReserveSeats(7));
+            _events.TopEvents = [first, second];
+        }
+
+        _cache.Setup(cache => cache.GetAsync<List<EventDto>>(TOP_KEY, token)).ReturnsAsync((List<EventDto>?)null);
+        _cache.Setup(cache => cache.SetAsync(TOP_KEY, It.IsAny<List<EventDto>>(), _options.TopTtl, token))
+            .Returns(Task.CompletedTask);
+
+        // Act
+        IReadOnlyList<EventDto> result = await _service.GetTopEventsAsync(token);
+
+        // Assert
+        Assert.Equal(("top", Guid.Empty, token), Assert.Single(_events.Calls));
+        Assert.Equal(_events.TopEvents.Select(item => (item.Id, item.AvailableSeats)),
+            result.Select(item => (item.Id, item.AvailableSeats)));
+        _cache.Verify(cache => cache.GetAsync<List<EventDto>>(TOP_KEY, token), Times.Once);
+        _cache.Verify(cache => cache.SetAsync(TOP_KEY, It.Is<List<EventDto>>(list => list == result),
+            _options.TopTtl, token), Times.Once);
+        _cache.VerifyNoOtherCalls();
+    }
+}

@@ -1,5 +1,6 @@
 using System.Text.Json;
 using EventManager.Events.Application.Abstractions.Caching;
+using EventManager.Events.Application.Caching;
 using EventManager.Events.Application.Models.Dtos;
 using EventManager.Events.Infrastructure.Caching;
 using EventManager.Events.Infrastructure.Extensions;
@@ -38,6 +39,8 @@ public class RedisCacheTests
         {
             ["ConnectionStrings:EventsConnection"] = "Host=test",
             ["Redis:ConnectionString"] = "test",
+            ["EventCache:CardTtl"] = "00:00:17",
+            ["EventCache:TopTtl"] = "00:00:43",
             ["Kafka:BootstrapServers"] = "test",
             ["Kafka:ConsumerGroup"] = "test"
         }).Build();
@@ -53,10 +56,13 @@ public class RedisCacheTests
 
         // Act
         ICache cache = provider.GetRequiredService<ICache>();
+        EventCacheOptions settings = provider.GetRequiredService<EventCacheOptions>();
         await cache.RemoveAsync(KEY, CancellationToken.None);
 
         // Assert
         Assert.Same(cache, provider.GetRequiredService<ICache>());
+        Assert.Equal(TimeSpan.FromSeconds(17), settings.CardTtl);
+        Assert.Equal(TimeSpan.FromSeconds(43), settings.TopTtl);
         _database.Verify(db => db.KeyDeleteAsync(KEY), Times.Once);
     }
 

@@ -5,10 +5,13 @@ using Xunit;
 
 namespace EventManager.Events.Api.Tests.Services
 {
+    /// <summary>Проверяет отмену операций сервиса мероприятий.</summary>
     public class ServiceCancellationTests
     {
+        /// <summary>Заранее отменённый запрос не меняет данные.</summary>
         [Theory]
         [InlineData("list")]
+        [InlineData("top")]
         [InlineData("get-event")]
         [InlineData("create-event")]
         [InlineData("update-event")]
@@ -41,6 +44,7 @@ namespace EventManager.Events.Api.Tests.Services
             Task action = operation switch
             {
                 "list" => database.EventService.GetEventsAsync(cancellationToken: token),
+                "top" => database.EventService.GetTopEventsAsync(token),
                 "get-event" => database.EventService.GetEventByIdAsync(existing.Id, token),
                 "create-event" => database.EventService.CreateEventAsync(create, token),
                 "update-event" => database.EventService.UpdateEventAsync(existing.Id, update, token),

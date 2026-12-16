@@ -1,4 +1,5 @@
 using EventManager.Events.Application.Abstractions.Caching;
+using EventManager.Events.Application.Caching;
 using EventManager.Events.Infrastructure.DataAccess;
 using EventManager.Events.Application.Abstractions.Persistence;
 using EventManager.Events.Infrastructure.Caching;
@@ -32,6 +33,13 @@ namespace EventManager.Events.Infrastructure.Extensions
             services.AddDbContext<EventsDbContext>(options => options.UseNpgsql(connectionString));
             services.AddRedisConnection(configuration);
             services.AddSingleton<ICache, RedisCache>();
+
+            services.AddOptions<EventCacheOptions>()
+                .Bind(configuration.GetRequiredSection(EventCacheOptions.SECTION_NAME))
+                .Validate(options => options.CardTtl > TimeSpan.Zero, "EventCache:CardTtl must be positive.")
+                .Validate(options => options.TopTtl > TimeSpan.Zero, "EventCache:TopTtl must be positive.")
+                .ValidateOnStart();
+            services.AddSingleton(provider => provider.GetRequiredService<IOptions<EventCacheOptions>>().Value);
 
             services.AddOptions<KafkaOptions>()
                 .Bind(configuration.GetRequiredSection(KafkaOptions.SECTION_NAME))
