@@ -3,8 +3,10 @@ using EventManager.Events.Domain.Entities;
 
 namespace EventManager.Events.Application.Tests.Services;
 
+/// <summary>Запоминает обращения сервиса к репозиторию.</summary>
 internal class RecordingEventRepository : IEventRepository
 {
+    public IReadOnlyList<Event> TopEvents { get; set; } = [];
     public Event? Event { get; set; }
     public EventPage Page { get; set; } = new EventPage([], 0);
     public Event? Added { get; private set; }
@@ -18,6 +20,14 @@ internal class RecordingEventRepository : IEventRepository
         Calls.Add(("read", id, cancellationToken));
 
         return Task.FromResult(Event);
+    }
+
+    /// <inheritdoc />
+    public Task<IReadOnlyList<Event>> GetTopEventsAsync(CancellationToken cancellationToken)
+    {
+        Calls.Add(("top", Guid.Empty, cancellationToken));
+
+        return Task.FromResult(TopEvents);
     }
 
     public Task<Event?> GetByIdForUpdateAsync(Guid id, CancellationToken cancellationToken)

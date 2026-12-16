@@ -1,20 +1,22 @@
+using EventManager.Events.Application.Abstractions.Caching;
+using EventManager.Events.Application.Caching;
 using EventManager.Events.Infrastructure.DataAccess;
 using EventManager.Events.Domain.Entities;
 using EventManager.Events.Application.Services;
 using EventManager.Events.Application.Extensions;
 using EventManager.Events.Infrastructure.Extensions;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.DependencyInjection.Extensions;
-using Microsoft.Extensions.Configuration;
+using Moq;
 
 namespace EventManager.Events.Api.Tests.Services
 {
+    /// <summary>Готовит сервисы с базой в памяти и заглушкой кеша.</summary>
     internal class ServiceTestContext : IDisposable
     {
         private readonly IServiceScope _scope;
 
+        /// <summary>Создаёт изолированный набор зависимостей для теста.</summary>
         public ServiceTestContext()
         {
             string databaseName = Guid.NewGuid().ToString();
@@ -25,6 +27,12 @@ namespace EventManager.Events.Api.Tests.Services
             });
             services.AddLogging();
             services.AddRepositories();
+            services.AddSingleton(Mock.Of<ICache>());
+            services.AddSingleton(new EventCacheOptions
+            {
+                CardTtl = TimeSpan.FromSeconds(15),
+                TopTtl = TimeSpan.FromSeconds(45)
+            });
             services.AddApplication();
 
             ServiceProvider = services.BuildServiceProvider(new ServiceProviderOptions

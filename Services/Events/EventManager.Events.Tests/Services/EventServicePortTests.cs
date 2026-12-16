@@ -1,22 +1,34 @@
+using EventManager.Events.Application.Abstractions.Caching;
+using EventManager.Events.Application.Caching;
 using EventManager.Events.Application.Abstractions.Persistence;
 using EventManager.Events.Application.Models.Dtos;
 using EventManager.Events.Application.Models.Results;
 using EventManager.Events.Application.Services;
 using EventManager.Events.Domain.Entities;
+using Moq;
 using System.ComponentModel.DataAnnotations;
 using Xunit;
 
 namespace EventManager.Events.Application.Tests.Services;
 
+/// <summary>Проверяет обращения сервиса к зависимостям.</summary>
 public class EventServicePortTests
 {
+    private readonly Mock<ICache> _cache = new();
+    private readonly EventCacheOptions _options = new()
+    {
+        CardTtl = TimeSpan.FromSeconds(12),
+        TopTtl = TimeSpan.FromSeconds(48)
+    };
+
+    /// <summary>Создание передаёт событие репозиторию и сохраняет изменения.</summary>
     [Fact]
     public async Task CreateEvent_AddsEntityAndSavesWithCallerToken_BeforeReturningDto()
     {
         // Arrange
         RecordingEventRepository events = new RecordingEventRepository();
         RecordingUnitOfWork work = new RecordingUnitOfWork();
-        EventService service = new EventService(events, work);
+        EventService service = CreateService(events, work);
         CreateEventDto input = CreateInput();
         using CancellationTokenSource cancellation = new CancellationTokenSource();
 
@@ -37,8 +49,10 @@ public class EventServicePortTests
         Assert.Equal(input.TotalSeats, dto.TotalSeats);
         Assert.Equal(input.TotalSeats, dto.AvailableSeats);
         Assert.Equal(cancellation.Token, Assert.Single(work.SavedTokens));
+        VerifyOnlyCardRemoved(added.Id, cancellation.Token);
     }
 
+    /// <summary>Изменение использует отслеживаемое событие.</summary>
     [Fact]
     public async Task UpdateEvent_UsesTrackedEntityAndSavesWithCallerToken()
     {
@@ -47,7 +61,7 @@ public class EventServicePortTests
         Assert.True(existing.TryReserveSeats());
         RecordingEventRepository events = new RecordingEventRepository { Event = existing };
         RecordingUnitOfWork work = new RecordingUnitOfWork();
-        EventService service = new EventService(events, work);
+        EventService service = CreateService(events, work);
         UpdateEventDto input = UpdateInput(existing);
         using CancellationTokenSource cancellation = new CancellationTokenSource();
 
@@ -67,8 +81,10 @@ public class EventServicePortTests
         Assert.Equal(("update", existing.Id, cancellation.Token), Assert.Single(events.Calls));
         Assert.Null(events.Added);
         Assert.Equal(cancellation.Token, Assert.Single(work.SavedTokens));
+        VerifyOnlyCardRemoved(existing.Id, cancellation.Token);
     }
 
+    /// <summary>Удаление сохраняется с токеном запроса.</summary>
     [Fact]
     public async Task DeleteEvent_RemovesTrackedEntityAndSavesWithCallerToken()
     {
@@ -76,7 +92,7 @@ public class EventServicePortTests
         Event existing = CreateEvent();
         RecordingEventRepository events = new RecordingEventRepository { Event = existing };
         RecordingUnitOfWork work = new RecordingUnitOfWork();
-        EventService service = new EventService(events, work);
+        EventService service = CreateService(events, work);
         using CancellationTokenSource cancellation = new CancellationTokenSource();
 
         // Act
@@ -88,8 +104,10 @@ public class EventServicePortTests
         Assert.Same(existing, events.Removed);
         Assert.Equal(("update", existing.Id, cancellation.Token), Assert.Single(events.Calls));
         Assert.Equal(cancellation.Token, Assert.Single(work.SavedTokens));
+        VerifyOnlyCardRemoved(existing.Id, cancellation.Token);
     }
 
+    /// <summary>Отсутствующее событие не сохраняется в базе или кеше.</summary>
     [Theory]
     [InlineData("get")]
     [InlineData("update")]
@@ -99,7 +117,7 @@ public class EventServicePortTests
         // Arrange
         RecordingEventRepository events = new RecordingEventRepository();
         RecordingUnitOfWork work = new RecordingUnitOfWork();
-        EventService service = new EventService(events, work);
+        EventService service = CreateService(events, work);
         Event missing = CreateEvent();
         using CancellationTokenSource cancellation = new CancellationTokenSource();
 
@@ -132,8 +150,14 @@ public class EventServicePortTests
         Assert.Empty(work.SavedTokens);
         Assert.Equal(missing.Id, Assert.Single(events.Calls).Id);
         Assert.Equal(cancellation.Token, Assert.Single(events.Calls).Token);
+        if (operation == "get")
+        {
+            _cache.Verify(cache => cache.GetAsync<EventDto>($"event:{missing.Id}", cancellation.Token), Times.Once);
+            _cache.VerifyNoOtherCalls();
+        }
     }
 
+    /// <summary>Ошибочный ввод не вызывает запись.</summary>
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -143,7 +167,7 @@ public class EventServicePortTests
         Event existing = CreateEvent();
         RecordingEventRepository events = new RecordingEventRepository { Event = existing };
         RecordingUnitOfWork work = new RecordingUnitOfWork();
-        EventService service = new EventService(events, work);
+        EventService service = CreateService(events, work);
         CreateEventDto create = CreateInput();
         create.Title = " ";
         UpdateEventDto change = UpdateInput(existing);
@@ -171,6 +195,7 @@ public class EventServicePortTests
         Assert.Empty(work.SavedTokens);
     }
 
+    /// <summary>Ошибка сохранения передаётся вызывающему коду, а кеш остаётся без изменений.</summary>
     [Theory]
     [InlineData("create")]
     [InlineData("update")]
@@ -182,7 +207,7 @@ public class EventServicePortTests
         RecordingEventRepository events = new RecordingEventRepository { Event = existing };
         InvalidOperationException failure = new InvalidOperationException("Storage unavailable.");
         RecordingUnitOfWork work = new RecordingUnitOfWork { SaveError = failure };
-        EventService service = new EventService(events, work);
+        EventService service = CreateService(events, work);
         using CancellationTokenSource cancellation = new CancellationTokenSource();
 
         // Act
@@ -197,8 +222,10 @@ public class EventServicePortTests
         // Assert
         Assert.Same(failure, await Assert.ThrowsAsync<InvalidOperationException>(action));
         Assert.Equal(cancellation.Token, Assert.Single(work.SavedTokens));
+        _cache.VerifyNoOtherCalls();
     }
 
+    /// <summary>Чтение передаёт фильтры и токен, при промахе кеширует только карточку.</summary>
     [Fact]
     public async Task Reads_ForwardFiltersAndTokenWithoutSaving()
     {
@@ -210,8 +237,10 @@ public class EventServicePortTests
             Page = new EventPage([existing], 7)
         };
         RecordingUnitOfWork work = new RecordingUnitOfWork();
-        EventService service = new EventService(events, work);
+        EventService service = CreateService(events, work);
         using CancellationTokenSource cancellation = new CancellationTokenSource();
+        string key = $"event:{existing.Id}";
+        _cache.Setup(cache => cache.GetAsync<EventDto>(key, cancellation.Token)).ReturnsAsync((null, true));
 
         // Act
         ServiceResult<EventDto> single = await service.GetEventByIdAsync(existing.Id, cancellation.Token);
@@ -220,7 +249,8 @@ public class EventServicePortTests
 
         // Assert
         Assert.True(single.Success);
-        Assert.Equal(existing.Id, Assert.IsType<EventDto>(single.Data).Id);
+        EventDto card = Assert.IsType<EventDto>(single.Data);
+        Assert.Equal(existing.Id, card.Id);
         Assert.Equal(existing.Id, Assert.Single(page.Items).Id);
         Assert.Equal(7, page.TotalCount);
         Assert.Equal(2, page.Page);
@@ -228,9 +258,13 @@ public class EventServicePortTests
         Assert.Equal(3, page.TotalPages);
         Assert.Equal(("Original", existing.StartAt, existing.EndAt, 2, 3), events.PageArguments);
         Assert.Equal(new[] { ("read", existing.Id, cancellation.Token), ("page", Guid.Empty, cancellation.Token) }, events.Calls);
+        _cache.Verify(cache => cache.GetAsync<EventDto>(key, cancellation.Token), Times.Exactly(2));
+        _cache.Verify(cache => cache.SetAsync(key, card, _options.CardTtl, cancellation.Token), Times.Once);
+        _cache.VerifyNoOtherCalls();
         Assert.Empty(work.SavedTokens);
     }
 
+    /// <summary>Доменный отказ не изменяет событие.</summary>
     [Theory]
     [InlineData("title")]
     [InlineData("description")]
@@ -262,7 +296,7 @@ public class EventServicePortTests
             }
         };
         RecordingUnitOfWork work = new RecordingUnitOfWork();
-        EventService service = new EventService(events, work);
+        EventService service = CreateService(events, work);
 
         // Act
         ServiceResult<EventDto> result = await service.UpdateEventAsync(existing.Id, input,
@@ -297,6 +331,7 @@ public class EventServicePortTests
         Assert.Null(events.Removed);
     }
 
+    /// <summary>Ошибка сохранения не считается ошибкой ввода.</summary>
     [Theory]
     [InlineData("create")]
     [InlineData("update")]
@@ -307,7 +342,7 @@ public class EventServicePortTests
         RecordingEventRepository events = new RecordingEventRepository { Event = existing };
         ValidationException failure = new ValidationException("Storage validation failed.");
         RecordingUnitOfWork work = new RecordingUnitOfWork { SaveError = failure };
-        EventService service = new EventService(events, work);
+        EventService service = CreateService(events, work);
         using CancellationTokenSource cancellation = new CancellationTokenSource();
         Func<Task> action;
         if (operation == "create")
@@ -327,6 +362,7 @@ public class EventServicePortTests
         Assert.Equal(cancellation.Token, Assert.Single(work.SavedTokens));
     }
 
+    /// <summary>Ошибки ввода и отсутствие события проверяются в прежнем порядке.</summary>
     [Theory]
     [InlineData("title", ServiceErrorType.Validation)]
     [InlineData("dates", ServiceErrorType.Validation)]
@@ -338,7 +374,7 @@ public class EventServicePortTests
         // Arrange
         RecordingEventRepository events = new RecordingEventRepository();
         RecordingUnitOfWork work = new RecordingUnitOfWork();
-        EventService service = new EventService(events, work);
+        EventService service = CreateService(events, work);
         UpdateEventDto input = UpdateInput(CreateEvent());
         if (invalidField == "title")
         {
@@ -376,6 +412,19 @@ public class EventServicePortTests
         {
             Assert.Empty(events.Calls);
         }
+    }
+
+    /// <summary>Проверяет удаление одной карточки без изменения рейтинга.</summary>
+    private void VerifyOnlyCardRemoved(Guid id, CancellationToken token)
+    {
+        _cache.Verify(cache => cache.RemoveAsync($"event:{id}", token), Times.Once);
+        _cache.VerifyNoOtherCalls();
+    }
+
+    /// <summary>Создаёт сервис с наблюдаемым кешем текущего теста.</summary>
+    private EventService CreateService(RecordingEventRepository events, RecordingUnitOfWork work)
+    {
+        return new EventService(events, work, _cache.Object, _options);
     }
 
     private static CreateEventDto CreateInput()

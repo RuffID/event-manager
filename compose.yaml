@@ -58,6 +58,14 @@ services:
       timeout: 10s
       retries: 15
 
+  redis:
+    image: redis:7.2-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
   users-db:
     image: postgres:16
     environment:
@@ -132,6 +140,7 @@ services:
       <<: *api-environment
       ConnectionStrings__EventsConnection: Host=events-db;Port=5432;Database=event_manager_events;Username=postgres;Password=${EVENT_MANAGER_DB_PASSWORD:?Set EVENT_MANAGER_DB_PASSWORD in .env}
       Kafka__BootstrapServers: kafka:29092
+      Redis__ConnectionString: redis:6379,connectTimeout=500,connectRetry=1,syncTimeout=200,asyncTimeout=200
 
   bookings-api:
     build:

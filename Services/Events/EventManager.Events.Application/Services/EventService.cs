@@ -1,3 +1,5 @@
+using EventManager.Events.Application.Abstractions.Caching;
+using EventManager.Events.Application.Caching;
 using EventManager.Events.Application.Mappers;
 using EventManager.Events.Domain.Entities;
 using EventManager.Events.Application.Models.Dtos;
@@ -12,19 +14,50 @@ namespace EventManager.Events.Application.Services
     /// </summary>
     /// <param name="eventRepository">Репозиторий событий.</param>
     /// <param name="unitOfWork">Общая граница сохранения изменений.</param>
-    public class EventService(IEventRepository eventRepository, IUnitOfWork unitOfWork) : IEventService
+    /// <param name="cache">Кеш публичных данных мероприятий.</param>
+    /// <param name="cacheOptions">Сроки хранения карточки и рейтинга.</param>
+    public class EventService(
+        IEventRepository eventRepository,
+        IUnitOfWork unitOfWork,
+        ICache cache,
+        EventCacheOptions cacheOptions) : IEventService
     {
         /// <inheritdoc />
         public async Task<ServiceResult<EventDto>> GetEventByIdAsync(Guid id, CancellationToken cancellationToken = default)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            Event? @event = await eventRepository.GetByIdAsync(id, cancellationToken);
-            if (@event is not null)
+
+            EventDto? card = await EventCacheLoader.GetOrLoadAsync<EventDto>(
+                cache, EventCacheKeys.Card(id), cacheOptions.CardTtl,
+                async () =>
+                {
+                    Event? @event = await eventRepository.GetByIdAsync(id, cancellationToken);
+
+                    return @event?.ToDto();
+                }, cancellationToken);
+            if (card is null)
             {
-                return ServiceResult<EventDto>.Succeed(@event.ToDto());
+                return ServiceResult<EventDto>.Fail(ServiceErrorType.NotFound, "Event not found.");
             }
 
-            return ServiceResult<EventDto>.Fail(ServiceErrorType.NotFound, "Event not found.");
+            return ServiceResult<EventDto>.Succeed(card);
+        }
+
+        /// <inheritdoc />
+        public async Task<IReadOnlyList<EventDto>> GetTopEventsAsync(CancellationToken cancellationToken = default)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            List<EventDto>? ranking = await EventCacheLoader.GetOrLoadAsync<List<EventDto>>(
+                cache, EventCacheKeys.TOP_TEN, cacheOptions.TopTtl,
+                async () =>
+                {
+                    IReadOnlyList<Event> events = await eventRepository.GetTopEventsAsync(cancellationToken);
+
+                    return events.Select(item => item.ToDto()).ToList();
+                }, cancellationToken);
+
+            return ranking ?? throw new InvalidOperationException("Event ranking must not be null.");
         }
 
         /// <inheritdoc />
@@ -101,7 +134,7 @@ namespace EventManager.Events.Application.Services
             }
 
             eventRepository.Add(@event);
-            await unitOfWork.SaveChangesAsync(cancellationToken);
+            await SaveAndInvalidateCardAsync(@event.Id, cancellationToken);
 
             return ServiceResult<EventDto>.Succeed(@event.ToDto());
         }
@@ -156,7 +189,7 @@ namespace EventManager.Events.Application.Services
                 return ServiceResult<EventDto>.Fail(ServiceErrorType.Validation, exception.Message);
             }
 
-            await unitOfWork.SaveChangesAsync(cancellationToken);
+            await SaveAndInvalidateCardAsync(id, cancellationToken);
 
             return ServiceResult<EventDto>.Succeed(updatedEvent.ToDto());
         }
@@ -172,9 +205,16 @@ namespace EventManager.Events.Application.Services
             }
 
             eventRepository.Remove(@event);
-            await unitOfWork.SaveChangesAsync(cancellationToken);
+            await SaveAndInvalidateCardAsync(id, cancellationToken);
 
             return ServiceResult.Succeed();
+        }
+
+        /// <summary>Удаляет карточку из кеша только после успешного сохранения мероприятия.</summary>
+        private async Task SaveAndInvalidateCardAsync(Guid id, CancellationToken cancellationToken)
+        {
+            await unitOfWork.SaveChangesAsync(cancellationToken);
+            await cache.RemoveAsync(EventCacheKeys.Card(id), cancellationToken);
         }
     }
 }

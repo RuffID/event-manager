@@ -7,9 +7,40 @@ using Xunit;
 
 namespace EventManager.Events.Api.IntegrationTests.Repositories;
 
+/// <summary>Проверяет операции репозитория на временной базе PostgreSQL.</summary>
 [Collection(PostgreSqlCollection.NAME)]
 public class EventRepositoryTests(PostgresFixture database)
 {
+    /// <summary>Рейтинг учитывает дробную долю, разрешает равенство по Id и ограничен десятью строками.</summary>
+    [Fact]
+    public async Task GetTopEvents_OrdersBySoldRatioThenIdAndLimitsToTen()
+    {
+        // Arrange
+        await database.ResetAsync();
+        DateTime start = DateTime.UtcNow.Date.AddDays(10);
+        DateTime end = start.AddHours(2);
+        Event leader = new Event(Guid.Parse("00000000-0000-0000-0000-000000000012"), "60 of 80", null, start, end, 80);
+        Event runnerUp = new Event(Guid.Parse("00000000-0000-0000-0000-000000000011"), "80 of 200", null, start, end, 200);
+        Assert.True(leader.TryReserveSeats(60));
+        Assert.True(runnerUp.TryReserveSeats(80));
+
+        Event[] tied = Enumerable.Range(1, 10)
+            .Select(index => new Event(Guid.Parse($"00000000-0000-0000-0000-{index:D12}"),
+                $"Tied {index}", null, start, end, 10))
+            .ToArray();
+        await TestData.SeedAsync(database, [.. tied.Reverse(), runnerUp, leader]);
+        await using EventsDbContext context = database.CreateContext();
+        EventRepository repository = new EventRepository(context);
+
+        // Act
+        IReadOnlyList<Event> ranking = await repository.GetTopEventsAsync(TestContext.Current.CancellationToken);
+
+        // Assert
+        Guid[] expected = [leader.Id, runnerUp.Id, .. tied.Take(8).Select(item => item.Id)];
+        Assert.Equal(expected, ranking.Select(item => item.Id));
+        Assert.Empty(context.ChangeTracker.Entries());
+    }
+
     [Fact]
     public async Task Add_PersistsAllFieldsOnlyAfterUnitOfWorkCommit()
     {

@@ -46,6 +46,18 @@ namespace EventManager.Events.Api.Controllers
             return Ok(result);
         }
 
+        /// <summary>Возвращает до десяти событий с наибольшей долей проданных мест.</summary>
+        [HttpGet("top")]
+        [AllowAnonymous]
+        [ProducesResponseType(typeof(IReadOnlyList<EventDto>), StatusCodes.Status200OK)]
+        [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status500InternalServerError)]
+        public async Task<IActionResult> GetTopEvents(CancellationToken cancellationToken = default)
+        {
+            IReadOnlyList<EventDto> ranking = await eventService.GetTopEventsAsync(cancellationToken);
+
+            return Ok(ranking);
+        }
+
         /// <summary>
         /// Возвращает событие по идентификатору.
         /// </summary>

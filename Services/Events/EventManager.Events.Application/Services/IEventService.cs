@@ -24,7 +24,10 @@ namespace EventManager.Events.Application.Services
             int pageSize = 10,
             CancellationToken cancellationToken = default);
 
-        /// <summary>Получает событие по идентификатору.</summary>
+        /// <summary>Возвращает до десяти лидеров по доле проданных мест из кеша или базы данных.</summary>
+        Task<IReadOnlyList<EventDto>> GetTopEventsAsync(CancellationToken cancellationToken = default);
+
+        /// <summary>Получает карточку события по идентификатору из кеша или базы данных.</summary>
         /// <param name="id">Идентификатор события.</param>
         /// <param name="cancellationToken">Токен отмены операции.</param>
         /// <returns>Результат с DTO события или ошибкой, если событие не найдено.</returns>
