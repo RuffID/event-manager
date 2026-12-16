@@ -8,39 +8,44 @@ namespace EventManager.Events.Infrastructure.Caching;
 /// <summary>Хранит результаты запросов в Redis в формате JSON.</summary>
 public sealed class RedisCache(IConnectionMultiplexer connection, ILogger<RedisCache> logger) : ICache
 {
+    // Клиент Redis может сообщить о тайм-ауте позже, поэтому ограничиваем и ожидание запроса.
+    private static readonly TimeSpan CommandTimeout = TimeSpan.FromMilliseconds(200);
     private readonly IDatabase _database = connection.GetDatabase();
 
     /// <inheritdoc />
-    public async Task<T?> GetAsync<T>(string key, CancellationToken cancellationToken) where T : class
+    public async Task<(T? Value, bool IsAvailable)> GetAsync<T>(
+        string key, CancellationToken cancellationToken) where T : class
     {
         cancellationToken.ThrowIfCancellationRequested();
 
         RedisValue raw;
         try
         {
-            raw = await _database.StringGetAsync(key).WaitAsync(cancellationToken);
+            raw = await _database.StringGetAsync(key).WaitAsync(CommandTimeout, cancellationToken);
         }
-        catch (Exception ex) when (ex is RedisConnectionException or RedisTimeoutException)
+        catch (Exception ex) when (ex is RedisConnectionException or TimeoutException)
         {
             logger.LogWarning("Redis read failed for {Key}: {ErrorType}", key, ex.GetType().Name);
 
-            return null;
+            return (null, false);
         }
 
         if (raw.IsNull)
         {
-            return null;
+            return (null, true);
         }
 
         try
         {
-            return JsonSerializer.Deserialize<T>(raw.ToString()) ?? throw new JsonException();
+            T value = JsonSerializer.Deserialize<T>(raw.ToString()) ?? throw new JsonException();
+
+            return (value, true);
         }
         catch (JsonException)
         {
             logger.LogWarning("Invalid cached JSON for {Key}", key);
 
-            return null;
+            return (null, true);
         }
     }
 
@@ -58,9 +63,9 @@ public sealed class RedisCache(IConnectionMultiplexer connection, ILogger<RedisC
 
         try
         {
-            await _database.StringSetAsync(key, json, ttl).WaitAsync(cancellationToken);
+            await _database.StringSetAsync(key, json, ttl).WaitAsync(CommandTimeout, cancellationToken);
         }
-        catch (Exception ex) when (ex is RedisConnectionException or RedisTimeoutException)
+        catch (Exception ex) when (ex is RedisConnectionException or TimeoutException)
         {
             logger.LogWarning("Redis write failed for {Key}: {ErrorType}", key, ex.GetType().Name);
         }
@@ -73,9 +78,9 @@ public sealed class RedisCache(IConnectionMultiplexer connection, ILogger<RedisC
 
         try
         {
-            await _database.KeyDeleteAsync(key).WaitAsync(cancellationToken);
+            await _database.KeyDeleteAsync(key).WaitAsync(CommandTimeout, cancellationToken);
         }
-        catch (Exception ex) when (ex is RedisConnectionException or RedisTimeoutException)
+        catch (Exception ex) when (ex is RedisConnectionException or TimeoutException)
         {
             logger.LogWarning("Redis delete failed for {Key}: {ErrorType}", key, ex.GetType().Name);
         }

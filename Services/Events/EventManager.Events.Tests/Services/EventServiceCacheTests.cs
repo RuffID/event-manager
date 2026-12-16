@@ -77,7 +77,7 @@ public class EventServiceCacheTests
         // Arrange
         CancellationToken token = TestContext.Current.CancellationToken;
         EventDto card = new EventDto { Id = Guid.NewGuid(), Title = "Concert" };
-        _cache.Setup(cache => cache.GetAsync<EventDto>($"event:{card.Id}", token)).ReturnsAsync(card);
+        _cache.Setup(cache => cache.GetAsync<EventDto>($"event:{card.Id}", token)).ReturnsAsync((card, true));
 
         // Act
         ServiceResult<EventDto> result = await _service.GetEventByIdAsync(card.Id, token);
@@ -102,7 +102,7 @@ public class EventServiceCacheTests
             ranking.Add(new EventDto { Id = Guid.NewGuid() });
         }
 
-        _cache.Setup(cache => cache.GetAsync<List<EventDto>>(TOP_KEY, token)).ReturnsAsync(ranking);
+        _cache.Setup(cache => cache.GetAsync<List<EventDto>>(TOP_KEY, token)).ReturnsAsync((ranking, true));
 
         // Act
         IReadOnlyList<EventDto> result = await _service.GetTopEventsAsync(token);
@@ -129,7 +129,7 @@ public class EventServiceCacheTests
             _events.TopEvents = [first, second];
         }
 
-        _cache.Setup(cache => cache.GetAsync<List<EventDto>>(TOP_KEY, token)).ReturnsAsync((List<EventDto>?)null);
+        _cache.Setup(cache => cache.GetAsync<List<EventDto>>(TOP_KEY, token)).ReturnsAsync((null, true));
         _cache.Setup(cache => cache.SetAsync(TOP_KEY, It.IsAny<List<EventDto>>(), _options.TopTtl, token))
             .Returns(Task.CompletedTask);
 
@@ -143,6 +143,33 @@ public class EventServiceCacheTests
         _cache.Verify(cache => cache.GetAsync<List<EventDto>>(TOP_KEY, token), Times.Once);
         _cache.Verify(cache => cache.SetAsync(TOP_KEY, It.Is<List<EventDto>>(list => list == result),
             _options.TopTtl, token), Times.Once);
+        _cache.VerifyNoOtherCalls();
+    }
+
+    /// <summary>После ошибки чтения сервис возвращает карточку и рейтинг из БД без записи в кеш.</summary>
+    [Fact]
+    public async Task CacheUnavailable_ReturnsCardAndRankingWithoutWriting()
+    {
+        // Arrange
+        CancellationToken token = TestContext.Current.CancellationToken;
+        DateTime start = DateTime.UtcNow.AddDays(1);
+        Event existing = Event.Create("Concert", null, start, start.AddHours(1), 10);
+        _events.Event = existing;
+        _events.TopEvents = [existing];
+        string key = $"event:{existing.Id}";
+        _cache.Setup(cache => cache.GetAsync<EventDto>(key, token)).ReturnsAsync((null, false));
+        _cache.Setup(cache => cache.GetAsync<List<EventDto>>(TOP_KEY, token)).ReturnsAsync((null, false));
+
+        // Act
+        ServiceResult<EventDto> card = await _service.GetEventByIdAsync(existing.Id, token);
+        IReadOnlyList<EventDto> ranking = await _service.GetTopEventsAsync(token);
+
+        // Assert
+        Assert.True(card.Success);
+        Assert.Equal(existing.Id, Assert.IsType<EventDto>(card.Data).Id);
+        Assert.Equal(existing.Id, Assert.Single(ranking).Id);
+        _cache.Verify(cache => cache.GetAsync<EventDto>(key, token), Times.Once);
+        _cache.Verify(cache => cache.GetAsync<List<EventDto>>(TOP_KEY, token), Times.Once);
         _cache.VerifyNoOtherCalls();
     }
 

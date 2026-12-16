@@ -140,7 +140,7 @@ services:
       <<: *api-environment
       ConnectionStrings__EventsConnection: Host=events-db;Port=5432;Database=event_manager_events;Username=postgres;Password=${EVENT_MANAGER_DB_PASSWORD:?Set EVENT_MANAGER_DB_PASSWORD in .env}
       Kafka__BootstrapServers: kafka:29092
-      Redis__ConnectionString: redis:6379
+      Redis__ConnectionString: redis:6379,connectTimeout=500,connectRetry=1,syncTimeout=200,asyncTimeout=200
 
   bookings-api:
     build:

@@ -28,7 +28,7 @@ namespace EventManager.Events.Application.Services
             cancellationToken.ThrowIfCancellationRequested();
 
             string key = EventCacheKeys.Card(id);
-            EventDto? cached = await cache.GetAsync<EventDto>(key, cancellationToken);
+            (EventDto? cached, bool isAvailable) = await cache.GetAsync<EventDto>(key, cancellationToken);
             if (cached is not null)
             {
                 return ServiceResult<EventDto>.Succeed(cached);
@@ -41,7 +41,10 @@ namespace EventManager.Events.Application.Services
             }
 
             EventDto card = @event.ToDto();
-            await cache.SetAsync(key, card, cacheOptions.CardTtl, cancellationToken);
+            if (isAvailable)
+            {
+                await cache.SetAsync(key, card, cacheOptions.CardTtl, cancellationToken);
+            }
 
             return ServiceResult<EventDto>.Succeed(card);
         }
@@ -51,7 +54,8 @@ namespace EventManager.Events.Application.Services
         {
             cancellationToken.ThrowIfCancellationRequested();
 
-            List<EventDto>? cached = await cache.GetAsync<List<EventDto>>(EventCacheKeys.TOP_TEN, cancellationToken);
+            (List<EventDto>? cached, bool isAvailable) =
+                await cache.GetAsync<List<EventDto>>(EventCacheKeys.TOP_TEN, cancellationToken);
             if (cached is not null)
             {
                 return cached;
@@ -59,7 +63,10 @@ namespace EventManager.Events.Application.Services
 
             IReadOnlyList<Event> events = await eventRepository.GetTopEventsAsync(cancellationToken);
             List<EventDto> ranking = events.Select(item => item.ToDto()).ToList();
-            await cache.SetAsync(EventCacheKeys.TOP_TEN, ranking, cacheOptions.TopTtl, cancellationToken);
+            if (isAvailable)
+            {
+                await cache.SetAsync(EventCacheKeys.TOP_TEN, ranking, cacheOptions.TopTtl, cancellationToken);
+            }
 
             return ranking;
         }

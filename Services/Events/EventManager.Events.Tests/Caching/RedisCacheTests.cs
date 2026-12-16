@@ -80,10 +80,11 @@ public class RedisCacheTests
 
         // Act
         await _cache.SetAsync(key, card, ttl, CancellationToken.None);
-        EventDto? result = await _cache.GetAsync<EventDto>(key, CancellationToken.None);
+        (EventDto? result, bool isAvailable) = await _cache.GetAsync<EventDto>(key, CancellationToken.None);
 
         // Assert
         _database.Verify(db => db.StringSetAsync(key, json, ttl), Times.Once);
+        Assert.True(isAvailable);
         Assert.NotNull(result);
         Assert.Equal(card.Id, result.Id);
         Assert.Equal(card.Title, result.Title);
@@ -98,9 +99,10 @@ public class RedisCacheTests
         _database.Setup(db => db.StringGetAsync(KEY)).ReturnsAsync((RedisValue)"[]");
 
         // Act
-        List<EventDto>? result = await _cache.GetAsync<List<EventDto>>(KEY, CancellationToken.None);
+        (List<EventDto>? result, bool isAvailable) = await _cache.GetAsync<List<EventDto>>(KEY, CancellationToken.None);
 
         // Assert
+        Assert.True(isAvailable);
         Assert.NotNull(result);
         Assert.Empty(result);
     }
@@ -113,9 +115,10 @@ public class RedisCacheTests
         _database.Setup(db => db.StringGetAsync(KEY)).ReturnsAsync(RedisValue.Null);
 
         // Act
-        EventDto[]? result = await _cache.GetAsync<EventDto[]>(KEY, CancellationToken.None);
+        (EventDto[]? result, bool isAvailable) = await _cache.GetAsync<EventDto[]>(KEY, CancellationToken.None);
 
         // Assert
+        Assert.True(isAvailable);
         Assert.Null(result);
         _database.Verify(db => db.StringGetAsync(KEY), Times.Once);
         _logger.VerifyNoOtherCalls();
@@ -131,11 +134,39 @@ public class RedisCacheTests
         _database.Setup(db => db.StringGetAsync(KEY)).ReturnsAsync((RedisValue)json);
 
         // Act
-        EventDto[]? result = await _cache.GetAsync<EventDto[]>(KEY, CancellationToken.None);
+        (EventDto[]? result, bool isAvailable) = await _cache.GetAsync<EventDto[]>(KEY, CancellationToken.None);
 
         // Assert
+        Assert.True(isAvailable);
         Assert.Null(result);
         Assert.Equal(LogLevel.Warning, Assert.Single(_logger.Invocations).Arguments[0]);
+    }
+
+    /// <summary>Кеш прекращает ожидание, даже если клиент Redis не завершает команды.</summary>
+    [Fact]
+    public async Task Cache_StopsWaiting_WhenRedisCommandsDoNotComplete()
+    {
+        // Arrange
+        CancellationToken token = TestContext.Current.CancellationToken;
+        TimeSpan ttl = TimeSpan.FromMinutes(1);
+        TaskCompletionSource<RedisValue> read = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        TaskCompletionSource<bool> write = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        _database.Setup(db => db.StringGetAsync(KEY)).Returns(read.Task);
+        _database.Setup(db => db.StringSetAsync(KEY, "[]", ttl)).Returns(write.Task);
+        _database.Setup(db => db.KeyDeleteAsync(KEY)).Returns(write.Task);
+
+        // Act
+        var pendingRead = _cache.GetAsync<EventDto[]>(KEY, token);
+        Task save = _cache.SetAsync(KEY, Array.Empty<EventDto>(), ttl, token);
+        Task remove = _cache.RemoveAsync(KEY, token);
+        await Task.WhenAll(pendingRead, save, remove).WaitAsync(TimeSpan.FromSeconds(3), token);
+        (EventDto[]? result, bool isAvailable) = await pendingRead;
+
+        // Assert
+        Assert.False(isAvailable);
+        Assert.Null(result);
+        Assert.Equal(3, _logger.Invocations.Count);
+        Assert.All(_logger.Invocations, call => Assert.Equal(LogLevel.Warning, call.Arguments[0]));
     }
 
     /// <summary>При разрыве связи или тайм-ауте все три операции завершаются с предупреждением.</summary>
@@ -161,11 +192,12 @@ public class RedisCacheTests
         _database.Setup(db => db.KeyDeleteAsync(KEY)).ThrowsAsync(error);
 
         // Act
-        EventDto[]? result = await _cache.GetAsync<EventDto[]>(KEY, CancellationToken.None);
+        (EventDto[]? result, bool isAvailable) = await _cache.GetAsync<EventDto[]>(KEY, CancellationToken.None);
         await _cache.SetAsync(KEY, Array.Empty<EventDto>(), ttl, CancellationToken.None);
         await _cache.RemoveAsync(KEY, CancellationToken.None);
 
         // Assert
+        Assert.False(isAvailable);
         Assert.Null(result);
         _database.Verify(db => db.KeyDeleteAsync(KEY), Times.Once);
         Assert.Equal(3, _logger.Invocations.Count);
@@ -217,7 +249,7 @@ public class RedisCacheTests
         _database.Setup(db => db.StringGetAsync(KEY)).Returns(response.Task);
 
         // Act
-        Task<EventDto[]?> read = _cache.GetAsync<EventDto[]>(KEY, cancellation.Token);
+        Task read = _cache.GetAsync<EventDto[]>(KEY, cancellation.Token);
         cancellation.Cancel();
         response.SetResult(RedisValue.Null);
 

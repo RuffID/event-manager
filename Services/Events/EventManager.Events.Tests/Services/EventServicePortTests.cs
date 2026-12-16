@@ -239,6 +239,8 @@ public class EventServicePortTests
         RecordingUnitOfWork work = new RecordingUnitOfWork();
         EventService service = CreateService(events, work);
         using CancellationTokenSource cancellation = new CancellationTokenSource();
+        string key = $"event:{existing.Id}";
+        _cache.Setup(cache => cache.GetAsync<EventDto>(key, cancellation.Token)).ReturnsAsync((null, true));
 
         // Act
         ServiceResult<EventDto> single = await service.GetEventByIdAsync(existing.Id, cancellation.Token);
@@ -256,7 +258,6 @@ public class EventServicePortTests
         Assert.Equal(3, page.TotalPages);
         Assert.Equal(("Original", existing.StartAt, existing.EndAt, 2, 3), events.PageArguments);
         Assert.Equal(new[] { ("read", existing.Id, cancellation.Token), ("page", Guid.Empty, cancellation.Token) }, events.Calls);
-        string key = $"event:{existing.Id}";
         _cache.Verify(cache => cache.GetAsync<EventDto>(key, cancellation.Token), Times.Once);
         _cache.Verify(cache => cache.SetAsync(key, card, _options.CardTtl, cancellation.Token), Times.Once);
         _cache.VerifyNoOtherCalls();

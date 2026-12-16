@@ -109,7 +109,8 @@ public class BookingConfirmedHandlerTests(PostgresFixture database)
         }
 
         /// <summary>Обработчик не должен брать остаток из кеша.</summary>
-        public Task<T?> GetAsync<T>(string key, CancellationToken cancellationToken) where T : class
+        public Task<(T? Value, bool IsAvailable)> GetAsync<T>(
+            string key, CancellationToken cancellationToken) where T : class
         {
             throw new NotSupportedException();
         }
