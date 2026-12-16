@@ -1,3 +1,4 @@
+using EventManager.Events.Application.Abstractions.Caching;
 using EventManager.Events.Infrastructure.DataAccess;
 using EventManager.Events.Application.Abstractions.Persistence;
 using EventManager.Events.Infrastructure.Caching;
@@ -30,6 +31,7 @@ namespace EventManager.Events.Infrastructure.Extensions
 
             services.AddDbContext<EventsDbContext>(options => options.UseNpgsql(connectionString));
             services.AddRedisConnection(configuration);
+            services.AddSingleton<ICache, RedisCache>();
 
             services.AddOptions<KafkaOptions>()
                 .Bind(configuration.GetRequiredSection(KafkaOptions.SECTION_NAME))
